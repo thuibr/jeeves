@@ -36,6 +36,24 @@ local model server. No new frameworks, no new languages, no novel
 architecture for its own sake. Boring is a feature: it means the
 problems are already known and the fixes already exist.
 
+Learning as you go, without a kitchen sink
+
+Hermes and OpenClaw learn as you go through persistent memory,
+skills, plugins, and a sprawling tool set. Powerful, but a kitchen
+sink: learning is hidden, stateful, and hard to inspect or undo.
+
+Jeeves learns the same way in effect, through one mechanism only:
+the wiki. Every interaction that adds knowledge writes plain text
+to wiki/, indexes it in index.txt, records it in log.txt, and
+commits it. Learning is explicit, readable, versioned, and
+deletable by a human at any time. No hidden memory, no vector
+database, no learned skills, no plugin system.
+
+Corrections are learning too. A human edits a wiki page or drops a
+correcting file in raw/, the agent revises the affected pages, and
+logs why. Learning by revision, in the open, not by tuning weights
+or accumulating opaque state.
+
 Principle
 
 The LLM never runs inside the sandbox. The host-side orchestrator talks
@@ -48,7 +66,7 @@ no network and capped resources. The orchestrator itself does need
 network, to reach the Mac Studio model endpoint, which is why --model
 is a flag and not a constant.
 
-Sandbox: kernel only, unprivileged, no daemon, no extra tools
+Sandbox: kernel only, unprivileged, no container runtime, no extra tools
 
 Filesystem: Landlock (kernel LSM, unprivileged since kernel 5.13).
 Hard deny outside the workspace, read-only system dirs.
@@ -115,9 +133,15 @@ megabytes of RAM, negligible CPU, under 50 MB of disk plus the
 workspace. The Mac Studio carries the model, RAM, and GPU, and
 Jeeves reaches it over the local network with --model.
 
-Linux box, minimum: 1 GB RAM, 1 vCPU, 1 GB disk, Linux kernel 5.13
-or later, cgroup v2 with delegation, git, unshare. Comfortable:
-2 GB RAM, 2 vCPU, 5 GB disk. A small root VPS is plenty.
+Linux box, minimum: 512 MB dedicated RAM, 1 vCPU, 1 GB disk, Linux
+kernel 5.13 or later, cgroup v2 with delegation, git, unshare.
+That works only with a minimal OS (Debian, no desktop, no extra
+services) and a swap file of 512 MB to 1 GB, because the OS itself
+takes 200 to 300 MB and the Jeeves daemon takes tens of megabytes.
+Cap sandbox memory with cgroups (for example memory.max 256 MB) so
+a runaway shell cannot take the box down. Comfortable and
+recommended: 1 GB RAM, 1 vCPU, 2 GB disk, or 2 GB RAM and 2 vCPU
+if the workspace grows. A small root VPS is plenty.
 
 Mac Studio: whatever the model needs. A mid-size quantized model
 (7 to 8 billion parameters, Q4) is about 5 GB of RAM for the model
@@ -181,15 +205,15 @@ separate concern and no internet SMTP.
 
 Non-goals (v1)
 
-No daemon, but headless is fine. Headless means no interactive UI:
-the CLI takes flags, reads stdin if needed, writes to stdout, and
-exits. That is exactly what a CLI is, and it is scriptable by cron or
-a shell pipeline. A daemon means a persistent background process
-listening for work. V1 needs no listener: each invocation does one
-job and exits. The model server (Ollama, llama.cpp, vLLM) is a
-separate process the user runs themselves. If always-on ingestion
-is ever needed, use an external scheduler (cron or a systemd timer)
-to invoke the CLI, not a built-in daemon.
+Always-on daemon, headless, via systemd. Two modes, one binary:
+run does one job and exits. daemon stays up, polls raw/ every 30
+seconds (boring polling, no inotify, no event bus), ingests new
+files into wiki/, and commits. No daemon framework, no IPC server,
+no message queue: a Go loop plus a systemd unit. The model server
+(Ollama, llama.cpp) is a separate process on the Mac Studio. The
+unit runs as the dedicated jeeves user, Restart=on-failure, and
+journald is the log. A systemd timer is not used: always-on means
+the process is up, not scheduled.
 
 No macOS. Landlock, cgroups v2, and bubblewrap are Linux-only. There
 is no equivalent sandbox on macOS (Seatbelt and sandbox-exec are not

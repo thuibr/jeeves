@@ -34,7 +34,7 @@ it, then move on. Delete before adding whenever possible.
 Explicitly not in v1, do not add without agreement and a proven need:
 
 bubblewrap, seccomp, busybox, python inside the sandbox, a custom
-rootfs, a daemon, a config file, a state database, a .jeeves
+rootfs, a config file, a state database, a .jeeves
 directory, a mail server, Forgejo or any git hosting, Docker or
 Podman, cloud LLMs, telemetry, accounts, macOS support, internet
 access inside the sandbox.
@@ -48,9 +48,12 @@ Hard rules
    stay minimal: Linux kernel 5.13 or later, cgroup v2 with
    delegation, git, and a local model server. Nothing else.
 
-3. Headless CLI, no daemon. Flags in, work done, stdout out, exit.
-   No background processes, no IPC server, no in-memory state. State
-   lives in the workspace: raw/, wiki/, index.txt, log.txt, git.
+3. Headless, always-on via systemd. Two modes: run does one job
+   and exits. daemon stays up, polls raw/ every 30 seconds, ingests,
+   and commits. No daemon framework, no IPC server, no message
+   queue, no in-memory state beyond the loop. State lives in the
+   workspace: raw/, wiki/, index.txt, log.txt, git. The daemon runs
+   as the dedicated jeeves user under a systemd unit, never as root.
 
 4. Commit identity comes from CLI flags only: --email and --name.
    --email is required, no default, no lookup in ~/.gitconfig, no
@@ -70,7 +73,13 @@ Hard rules
    the agent's own, plain text, with index.txt and log.txt. Every
    agent action ends in a git commit.
 
-8. No config files, no state database. Settings come from CLI flags
+8. Learning happens only through the wiki. No hidden memory, no
+   vector database, no skills, no plugins, no learned state outside
+   git. If the agent learns something, it writes it to wiki/ and
+   log.txt and commits it. A human can read, edit, or delete any
+   learned fact.
+
+9. No config files, no state database. Settings come from CLI flags
    only: --email, --name, --model.
 
 Testing, mandatory

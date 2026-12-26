@@ -15,6 +15,16 @@ func TestParseArgsValid(t *testing.T) {
 	}
 }
 
+func TestParseArgsDaemonMode(t *testing.T) {
+	cfg, err := parseArgs([]string{"--email", "you@example.com", "--name", "Jeeves", "daemon", "/tmp/ws"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.mode != "daemon" || cfg.dir != "/tmp/ws" {
+		t.Fatalf("unexpected config: %+v", cfg)
+	}
+}
+
 func TestParseArgsEqualsFormAndDefaults(t *testing.T) {
 	cfg, err := parseArgs([]string{"--email=you@example.com", "--name=Jeeves", "--model=http://localhost:9999/v1", "run"})
 	if err != nil {
