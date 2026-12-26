@@ -36,6 +36,24 @@ local model server. No new frameworks, no new languages, no novel
 architecture for its own sake. Boring is a feature: it means the
 problems are already known and the fixes already exist.
 
+Learning as you go, without a kitchen sink
+
+Hermes and OpenClaw learn as you go through persistent memory,
+skills, plugins, and a sprawling tool set. Powerful, but a kitchen
+sink: learning is hidden, stateful, and hard to inspect or undo.
+
+Jeeves learns the same way in effect, through one mechanism only:
+the wiki. Every interaction that adds knowledge writes plain text
+to wiki/, indexes it in index.txt, records it in log.txt, and
+commits it. Learning is explicit, readable, versioned, and
+deletable by a human at any time. No hidden memory, no vector
+database, no learned skills, no plugin system.
+
+Corrections are learning too. A human edits a wiki page or drops a
+correcting file in raw/, the agent revises the affected pages, and
+logs why. Learning by revision, in the open, not by tuning weights
+or accumulating opaque state.
+
 Principle
 
 The LLM never runs inside the sandbox. The host-side orchestrator talks

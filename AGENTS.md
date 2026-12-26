@@ -73,7 +73,13 @@ Hard rules
    the agent's own, plain text, with index.txt and log.txt. Every
    agent action ends in a git commit.
 
-8. No config files, no state database. Settings come from CLI flags
+8. Learning happens only through the wiki. No hidden memory, no
+   vector database, no skills, no plugins, no learned state outside
+   git. If the agent learns something, it writes it to wiki/ and
+   log.txt and commits it. A human can read, edit, or delete any
+   learned fact.
+
+9. No config files, no state database. Settings come from CLI flags
    only: --email, --name, --model.
 
 Testing, mandatory
