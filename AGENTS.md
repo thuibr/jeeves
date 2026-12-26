@@ -9,7 +9,7 @@ What Jeeves is
 One agent. One directory. Self-hosted. Linux only. No sign-ups.
 One sharp tool: maintain a plain-text LLM wiki in one directory.
 Ingest raw/ sources, compound knowledge into wiki/, answer from
-wiki/, commit every change. Anything that is not that job is out of
+wiki/, log every change. Anything that is not that job is out of
 scope until the core works end to end.
 
 Design philosophy
@@ -20,7 +20,7 @@ A CLI over a service. No clever abstractions, no magic.
 Worse-is-better: prefer the rough, practical, hackable version that
 works over the elegant version that does not exist yet.
 
-Boring technology: Go stdlib, git, the Linux kernel, unshare,
+Boring technology: Go stdlib, the Linux kernel, unshare,
 Landlock, cgroups v2, an existing local model server. No new
 frameworks, no new languages, no novel architecture for its own sake.
 
@@ -46,20 +46,19 @@ Hard rules
 
 2. Single static binary. Build with CGO_ENABLED=0. Host prerequisites
    stay minimal: Linux kernel 5.13 or later, cgroup v2 with
-   delegation, git, and a local model server. Nothing else.
+   delegation. Nothing else. The model server runs on the Mac Studio.
 
 3. Headless, always-on via systemd. Two modes: run does one job
    and exits. daemon stays up, polls raw/ every 30 seconds, ingests,
-   and commits. No daemon framework, no IPC server, no message
+   and logs every change. No daemon framework, no IPC server, no message
    queue, no in-memory state beyond the loop. State lives in the
-   workspace: raw/, wiki/, index.txt, log.txt, git. The daemon runs
+   workspace: raw/, wiki/, index.txt, log.txt. The daemon runs
    as the dedicated jeeves user under a systemd unit, never as root.
 
-4. Commit identity comes from CLI flags only: --email and --name.
-   --email is required, no default, no lookup in ~/.gitconfig, no
-   stored credentials. Pass identity per git invocation with
-   -c user.name and -c user.email, plus GIT_AUTHOR_EMAIL and
-   GIT_COMMITTER_EMAIL in the sandbox env allowlist.
+4. The workspace is a plain folder, not a git repo. No git, no
+   commits, no --email or --name flags, no identity configuration.
+   History lives in wiki/log.txt. The Jeeves project repo on GitHub
+   is code versioning only and is separate from the workspace.
 
 5. Sandbox is kernel only: unshare plus Landlock plus cgroups v2.
    No network inside the sandbox. Writes stay inside the workspace.
@@ -67,20 +66,20 @@ Hard rules
 
 6. Plain text only. Files are .txt, not .md. No markdown anywhere:
    no headings, no tables, no bold, no code fences. This includes
-   this file and DESIGN.txt. Terminal and git UI readable, always.
+   this file and DESIGN.txt. Terminal readable, always.
 
 7. raw/ is immutable. The agent reads it, never edits it. wiki/ is
    the agent's own, plain text, with index.txt and log.txt. Every
-   agent action ends in a git commit.
+   agent action ends in a log entry in wiki/log.txt.
 
 8. Learning happens only through the wiki. No hidden memory, no
    vector database, no skills, no plugins, no learned state outside
    git. If the agent learns something, it writes it to wiki/ and
-   log.txt and commits it. A human can read, edit, or delete any
+   log.txt and logs it. A human can read, edit, or delete any
    learned fact.
 
 9. No config files, no state database. Settings come from CLI flags
-   only: --email, --name, --model.
+   only: --model.
 
 Testing, mandatory
 

@@ -12,8 +12,9 @@ Requirements
 Linux box:
   Kernel 5.13 or later (Landlock)
   cgroup v2 with delegation
-  git, unshare (util-linux)
-  1 GB RAM, 1 vCPU, 1 GB disk is enough
+  unshare (util-linux)
+  512 MB dedicated RAM, 1 vCPU, 1 GB disk, with a minimal OS and
+  a swap file. 1 GB RAM is comfortable.
 
 Mac Studio:
   A model server reachable over the local network, for example
@@ -33,19 +34,15 @@ build, not to run.
 
 First run
 
-Create a workspace and initialise it as a git repo:
+Create a workspace. It is a plain folder, not a git repo:
 
   mkdir -p /srv/jeeves/raw /srv/jeeves/wiki
-  cd /srv/jeeves
-  git init --object-format=sha256 -b main
-  touch wiki/index.txt wiki/log.txt
+  touch /srv/jeeves/wiki/index.txt /srv/jeeves/wiki/log.txt
 
 Run Jeeves headless, from the workspace:
 
-  jeeves --email you@example.com --name Jeeves \
-    --model http://192.168.1.10:11434/v1 run /srv/jeeves
+  jeeves --model http://192.168.1.10:11434/v1 run /srv/jeeves
 
---email and --name are required and come from the command line only.
 --model is the Mac Studio model endpoint. Use the Mac's LAN address
 and open the model port on the Mac only to this box. run does one
 job and exits.
@@ -66,7 +63,7 @@ message queue: a Go loop plus this unit. Create
   Type=simple
   User=jeeves
   WorkingDirectory=/srv/jeeves
-  ExecStart=/usr/local/bin/jeeves --email you@example.com --name Jeeves --model http://192.168.1.10:11434/v1 daemon /srv/jeeves
+  ExecStart=/usr/local/bin/jeeves --model http://192.168.1.10:11434/v1 daemon /srv/jeeves
   Restart=on-failure
   RestartSec=10
 
@@ -101,10 +98,6 @@ Permissions, always:
 
 For unattended runs the private key must be passphrase-free, so
 protect it with file permissions and the dedicated user instead.
-Generate a second key for git pushes only:
-
-  sudo -u jeeves ssh-keygen -t ed25519 -f ~/.ssh/id_jeeves_git -C "jeeves-git@host"
-
 Admin access: add the id_jeeves.pub public key to
 ~/.ssh/authorized_keys on the box, then disable password login in
 /etc/ssh/sshd_config:
@@ -115,19 +108,9 @@ Admin access: add the id_jeeves.pub public key to
 Restart sshd after that change. Test with ssh -i ~/.ssh/id_jeeves
 jeeves@host.
 
-Git push access: add the id_jeeves_git.pub public key as a deploy
-key on GitHub, or on a bare repo host restrict it to git only:
-
-  restrict,command="git-receive-pack '/srv/git/jeeves.git'",no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... jeeves-git@host
-
-Then push with that key only:
-
-  ssh -i ~/.ssh/id_jeeves_git -o IdentitiesOnly=yes git@host
-
-Test with ssh -T git@github.com and a git push --dry-run. To rotate
-or revoke, generate a new keypair and remove the old public key from
-authorized_keys or the deploy key list. Revocation is just deleting
-the public key; the private key on the old box becomes useless.
+To rotate or revoke, generate a new keypair and remove the old
+public key from authorized_keys. Revocation is just deleting the
+public key; the private key on the old box becomes useless.
 
 More
 

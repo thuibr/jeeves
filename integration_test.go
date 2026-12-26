@@ -22,9 +22,6 @@ func TestIntegrationPrereqs(t *testing.T) {
 	if _, err := exec.LookPath("unshare"); err != nil {
 		t.Skip("unshare not found")
 	}
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not found")
-	}
 	out, err := exec.Command("uname", "-r").Output()
 	if err != nil {
 		t.Skip("cannot read kernel version")
