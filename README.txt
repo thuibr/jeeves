@@ -10,7 +10,7 @@ Studio. The Linux box runs Jeeves only.
 Requirements
 
 Linux box:
-  A Linux OS and a shell
+  A Linux OS, a shell, and Python 3
   512 MB dedicated RAM, 1 vCPU, 1 GB disk, with a minimal OS and
   a swap file. 1 GB RAM is comfortable.
 
@@ -25,15 +25,14 @@ Mac Studio:
 
 Install
 
-Build from source:
+Python 3 and a shell are all you need. No pip packages, no venv,
+no build step:
 
   git clone https://github.com/thuibr/jeeves
-  cd jeeves
-  CGO_ENABLED=0 go build -o /usr/local/bin/jeeves .
+  cp jeeves.py /usr/local/bin/jeeves
+  chmod +x /usr/local/bin/jeeves
 
-Or copy a prebuilt static binary to /usr/local/bin/jeeves and make
-it executable. No other runtime is needed. Go is only required to
-build, not to run.
+Or run it in place: python3 /path/to/jeeves/jeeves.py run /srv/jeeves
 
 First run
 
@@ -53,8 +52,8 @@ job and exits.
 Always-on: systemd service (recommended)
 
 daemon mode stays up and polls raw/ every 30 seconds, ingesting new
-files into wiki/ and committing. No timer, no cron, no inotify, no
-message queue: a Go loop plus this unit. Create
+files into wiki/ and logging every change. No timer, no cron, no
+inotify, no message queue: a Python loop plus this unit. Create
 /etc/systemd/system/jeeves.service:
 
   [Unit]

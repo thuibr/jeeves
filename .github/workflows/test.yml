@@ -1,48 +1,41 @@
 name: test
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  push:
     branches: [main]
 
 jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      # No actions/checkout: this is a SHA-256 repo, and checkout
-      # inits a SHA-1 repo, then cannot fetch SHA-256 objects.
-      # Clone manually with the right object format instead.
-      - name: clone (SHA-256 repo)
+      - name: Clone (SHA-256, actions/checkout cannot fetch SHA-256 repos)
         run: |
           git init --object-format=sha256 .
-          git remote add origin "https://github.com/${{ github.repository }}"
-          git fetch --depth=1 origin "${{ github.head_ref || github.ref_name }}"
+          git remote add origin https://github.com/thuibr/jeeves.git
+          git fetch --depth 1 origin ${{ github.head_ref || github.ref_name }}
           git checkout FETCH_HEAD
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-python@v5
         with:
-          go-version-file: go.mod
-      - run: go vet ./...
-      - run: go test -coverprofile=coverage.out ./...
-      - name: coverage gate (minimum 80 percent)
+          python-version: "3.12"
+      - name: Unit tests
         run: |
-          go tool cover -func=coverage.out | awk '
-            /^total:/ { gsub(/%/, "", $3); if ($3 < 80) { print "coverage " $3 " percent is below the 80 percent minimum"; exit 1 } print "total coverage: " $3 " percent"; found=1 }
-            END { if (!found) { print "no total coverage line found"; exit 1 } }'
+          python -m pip install coverage
+          python -m unittest test_jeeves -v
+          python -m coverage run -m unittest test_jeeves
+          python -m coverage report --fail-under=80 --include=jeeves.py
 
   integration:
     runs-on: ubuntu-latest
     steps:
-      - name: clone (SHA-256 repo)
+      - name: Clone (SHA-256, actions/checkout cannot fetch SHA-256 repos)
         run: |
           git init --object-format=sha256 .
-          git remote add origin "https://github.com/${{ github.repository }}"
-          git fetch --depth=1 origin "${{ github.head_ref || github.ref_name }}"
+          git remote add origin https://github.com/thuibr/jeeves.git
+          git fetch --depth 1 origin ${{ github.head_ref || github.ref_name }}
           git checkout FETCH_HEAD
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-python@v5
         with:
-          go-version-file: go.mod
-      # No extra packages: ubuntu runners ship unshare and git.
-      # Tests skip gracefully if Landlock or cgroup delegation is
-      # unavailable on the runner, so this job never fails on that.
-      - run: go test -tags=integration -count=1 -v ./...
+          python-version: "3.12"
+      - name: Integration tests
+        run: JEEVES_INTEGRATION=1 python -m unittest test_integration -v

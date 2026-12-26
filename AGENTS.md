@@ -20,8 +20,9 @@ A CLI over a service. No clever abstractions, no magic.
 Worse-is-better: prefer the rough, practical, hackable version that
 works over the elegant version that does not exist yet.
 
-Boring technology: Go stdlib, the Linux kernel, and an existing
-local model server. No new frameworks, no new languages, no novel
+Boring technology: Python standard library, the Linux kernel, and
+an existing local model server. No new frameworks, no new
+languages, no novel
 architecture for its own sake.
 
 Additions, one at a time
@@ -42,12 +43,12 @@ endpoint.
 
 Hard rules
 
-1. Go, stdlib only. No third-party packages in go.mod. If a feature
-   seems to need one, stop and ask.
+1. Python, standard library only. No pip dependencies, no venv.
+   If a feature seems to need one, stop and ask.
 
-2. Single static binary. Build with CGO_ENABLED=0. Host prerequisites
-   stay minimal: a Linux OS and a shell. Nothing else. The model
-   server runs on the Mac Studio.
+2. One script, jeeves.py, no build step. Host prerequisites stay
+   minimal: a Linux OS, a shell, and Python 3. Nothing else. The
+   model server runs on the Mac Studio.
 
 3. Headless, always-on via systemd. Two modes: run does one job
    and exits. daemon stays up, polls raw/ every 30 seconds, ingests,
@@ -90,12 +91,13 @@ Minimum 80 percent code coverage, enforced in CI. A change that drops
 coverage below 80 percent fails the build. No exceptions without
 explicit agreement.
 
-Unit tests run everywhere: go test ./... plus go vet ./...
+Unit tests run everywhere: python3 -m unittest test_jeeves
 
-Integration tests are behind the integration build tag, Linux only,
-and run with go test -tags=integration -count=1 -v ./... or locally
-with ./test-integration.sh. They use a fake model server (Go
-httptest, canned responses). Never require a real LLM in CI.
+Integration tests are gated by JEEVES_INTEGRATION=1, Linux only,
+and run with JEEVES_INTEGRATION=1 python3 -m unittest
+test_integration, or locally with ./test-integration.sh. They use
+a fake model server (stdlib http.server, canned responses). Never
+require a real LLM in CI.
 
 Integration tests skip gracefully, never fail, when a prerequisite
 is missing. A skip must say why. Never fake a pass.
@@ -120,6 +122,6 @@ Never merge to make a change land faster.
 
 Keep commits small and plain. One change, one purpose.
 
-Before finishing any task, run go vet ./... and go test ./... and
-confirm coverage stays at or above 80 percent. If Go is not
+Before finishing any task, run python3 -m unittest test_jeeves and
+confirm coverage stays at or above 80 percent. If Python is not
 installed, say so plainly; do not claim tests passed.
