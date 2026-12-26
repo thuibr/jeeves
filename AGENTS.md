@@ -98,10 +98,17 @@ reading outside files).
 Workflow
 
 Never push directly to main. Ever. Always work on a branch, open
-a pull request, let CI pass, then merge through the pull request.
-Direct pushes to main are forbidden, including by the owner. Main
-is protected: pull request required, unit and integration jobs
-must pass before merging.
+a pull request, let CI pass, then stop. Direct pushes to main are
+forbidden, including by the owner. Main is protected: pull request
+required, unit and integration jobs must pass before merging.
+
+Agents must not merge. Ever. Opening a pull request is the end of
+an agent's job: report the pull request URL and stop. Only a human
+merges, after reviewing the change and confirming CI is green.
+Having merge permission does not mean using it. If a human asks an
+agent to merge, the agent must refuse and remind them of this rule.
+If CI fails, fix it on the branch and push again, then stop again.
+Never merge to make a change land faster.
 
 Keep commits small and plain. One change, one purpose.
 
