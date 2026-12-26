@@ -318,6 +318,7 @@ def load_schema(workspace):
     return ""
 
 
+
 @contextlib.contextmanager
 def thinking_spinner():
     """Animate a spinner on stderr while the model thinks.
@@ -349,6 +350,22 @@ def thinking_spinner():
         thread.join()
 
 
+def print_tool_call(name, arguments):
+    """Show one tool call in the terminal before it runs."""
+    detail = ""
+    if name in ("read", "write", "edit"):
+        detail = str(arguments.get("path", ""))
+        if name == "edit":
+            detail += ": %s -> %s" % (
+                str(arguments.get("old", ""))[:40],
+                str(arguments.get("new", ""))[:40],
+            )
+    elif name == "shell":
+        detail = str(arguments.get("command", ""))[:80]
+    print(colorize("  > %s %s" % (name, detail), "90"))
+
+
+
 def run_agent(client, workspace, prompt, max_turns=20):
     """Run one agent loop until the model replies without tool calls."""
     system = SYSTEM_PROMPT
@@ -372,6 +389,7 @@ def run_agent(client, workspace, prompt, max_turns=20):
                 arguments = json.loads(function.get("arguments") or "{}")
             except ValueError:
                 arguments = {}
+            print_tool_call(function.get("name"), arguments)
             try:
                 result = execute_tool(function.get("name"), arguments, workspace)
             except Exception as exc:  # tool errors go back to the model

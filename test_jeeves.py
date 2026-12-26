@@ -2,6 +2,7 @@ import io
 import json
 import os
 import tempfile
+from contextlib import redirect_stdout
 from unittest import mock
 import threading
 import time
@@ -249,11 +250,15 @@ class TestAgentLoop(unittest.TestCase):
             try:
                 endpoint = "http://127.0.0.1:%d" % server.server_address[1]
                 client = jeeves.ModelClient(endpoint, "local")
-                summary = jeeves.run_agent(
-                    client, workspace, "summarize raw/note.txt"
-                )
+                captured = io.StringIO()
+                with redirect_stdout(captured):
+                    summary = jeeves.run_agent(
+                        client, workspace, "summarize raw/note.txt"
+                    )
             finally:
                 server.shutdown()
+            self.assertIn("> read raw/note.txt", captured.getvalue())
+            self.assertIn("> write wiki/note.txt", captured.getvalue())
             self.assertIn("Ingested", summary)
             with open(os.path.join(workspace, "wiki", "note.txt")) as handle:
                 self.assertIn("Summary of note.", handle.read())
