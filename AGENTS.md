@@ -7,9 +7,8 @@ stop and ask before changing either.
 What Jeeves is
 
 One agent. One directory. Self-hosted. Linux only. No sign-ups.
-A general-purpose agent with read, write, and shell tools. There
-is no default job and no built-in wiki. The user sets up the job
-themselves in a workspace AGENTS.md. The core is hackable, not
+A general-purpose agent with read, write, and shell tools. The
+user sets up the job themselves in a workspace AGENTS.md. The core is hackable, not
 extensible: one readable Python file, small functions, no plugin
 system, no framework.
 
@@ -101,8 +100,7 @@ Hard rules
    this file and DESIGN.txt. Terminal readable, always.
 
 7. The job, the layout, and the conventions come from the user's
-   workspace AGENTS.md, or from the task itself. No built-in wiki,
-   no built-in folders, no built-in rules.
+   workspace AGENTS.md, or from the task itself.
 
 8. Learning happens only through files the user defines. No hidden
    memory, no vector database, no skills, no plugins. A human can

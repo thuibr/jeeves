@@ -182,8 +182,8 @@ V1 MVP: bare minimum that works
 2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
 3. Three tools: read, write, shell, with full filesystem access.
    Isolation is the user's responsibility, via a VM or container.
-4. User setup via workspace AGENTS.md, loaded at runtime. No
-   built-in job, no built-in folders. Nothing else.
+4. User setup via workspace AGENTS.md, loaded at runtime.
+   Nothing else.
 
 Additions, one at a time, only after we agree and test
 

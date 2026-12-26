@@ -5,9 +5,8 @@ tested on Linux; untested on macOS and Windows, but presumed to
 work if a system python3 is installed.
 
 Jeeves is a general-purpose agent with read, write, and shell
-tools. There is no default job: the user sets up the job
-themselves in a workspace AGENTS.md, and Jeeves loads it at
-runtime. The model runs on the user's local Mac Studio. The
+tools. The user sets up the job themselves in a workspace
+AGENTS.md, and Jeeves loads it at runtime. The model runs on the user's local Mac Studio. The
 Linux box runs Jeeves only.
 
 Requirements
