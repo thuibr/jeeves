@@ -71,7 +71,7 @@ network, to reach the Mac Studio model endpoint, which is why
 No sandbox in v1, deliberately
 
 The sandbox posture was dropped for v1 to keep the core loop small:
-read, write, and shell. A sandbox is an
+read, write, edit, and shell. A sandbox is an
 addition, not a foundation. When it returns, it returns one piece
 at a time, in this order: Landlock for the filesystem, unshare for
 namespaces, cgroups v2 for resources, seccomp last. Until then,
@@ -180,7 +180,7 @@ V1 MVP: bare minimum that works
 
 1. Python script, standard library only. CLI flags only: --endpoint, --model, --api-key.
 2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
-3. Three tools: read, write, shell, with full filesystem access.
+3. Four tools: read, write, edit, shell, with full filesystem access.
    Isolation is the user's responsibility, via a VM or container.
 4. User setup via workspace AGENTS.md, loaded at runtime.
    Nothing else.
@@ -228,6 +228,6 @@ and are never required for CI.
 MVP order
 
 1. Orchestrator (Python, stdlib only): local model client plus tool
-   loop (read, write, shell). CLI flags only, no config files.
+   loop (read, write, edit, shell). CLI flags only, no config files.
 2. Workspace AGENTS.md setup, loaded at runtime, including the
    daemon watch task.

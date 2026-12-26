@@ -7,7 +7,7 @@ stop and ask before changing either.
 What Jeeves is
 
 One agent. One directory. Self-hosted. Linux only. No sign-ups.
-A general-purpose agent with read, write, and shell tools. The
+A general-purpose agent with read, write, edit, and shell tools. The
 user sets up the job themselves in a workspace AGENTS.md. The core is hackable, not
 extensible: one readable Python file, small functions, no plugin
 system, no framework.

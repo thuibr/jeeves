@@ -67,6 +67,25 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "edit",
+            "description": (
+                "Replace one exact piece of a file with new text. "
+                "The old text must appear exactly once in the file."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old": {"type": "string"},
+                    "new": {"type": "string"},
+                },
+                "required": ["path", "old", "new"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "shell",
             "description": "Run a shell command and return its output.",
             "parameters": {
@@ -251,6 +270,22 @@ def execute_tool(name, arguments, workspace):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(arguments["content"])
         return "wrote %s" % arguments["path"]
+    if name == "edit":
+        path = os.path.join(workspace, arguments["path"])
+        with open(path, "r", encoding="utf-8") as handle:
+            content = handle.read()
+        old = arguments["old"]
+        count = content.count(old)
+        if count == 0:
+            return "error: old text not found in %s" % arguments["path"]
+        if count > 1:
+            return (
+                "error: old text appears %d times in %s, be more specific"
+                % (count, arguments["path"])
+            )
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content.replace(old, arguments["new"], 1))
+        return "edited %s" % arguments["path"]
     if name == "shell":
         proc = subprocess.run(
             arguments["command"],

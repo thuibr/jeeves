@@ -108,6 +108,37 @@ class TestExecuteTool(unittest.TestCase):
             "hello",
         )
 
+    def test_edit_replaces_unique_text(self):
+        jeeves.execute_tool(
+            "write", {"path": "a.txt", "content": "alpha beta gamma"}, self.workspace
+        )
+        result = jeeves.execute_tool(
+            "edit", {"path": "a.txt", "old": "beta", "new": "delta"}, self.workspace
+        )
+        self.assertIn("edited", result)
+        self.assertEqual(
+            jeeves.execute_tool("read", {"path": "a.txt"}, self.workspace),
+            "alpha delta gamma",
+        )
+
+    def test_edit_missing_text_errors(self):
+        jeeves.execute_tool(
+            "write", {"path": "a.txt", "content": "alpha"}, self.workspace
+        )
+        result = jeeves.execute_tool(
+            "edit", {"path": "a.txt", "old": "nope", "new": "x"}, self.workspace
+        )
+        self.assertIn("not found", result)
+
+    def test_edit_ambiguous_text_errors(self):
+        jeeves.execute_tool(
+            "write", {"path": "a.txt", "content": "one one"}, self.workspace
+        )
+        result = jeeves.execute_tool(
+            "edit", {"path": "a.txt", "old": "one", "new": "two"}, self.workspace
+        )
+        self.assertIn("be more specific", result)
+
     def test_shell(self):
         result = jeeves.execute_tool("shell", {"command": "echo hi"}, self.workspace)
         self.assertIn("hi", result)
