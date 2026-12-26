@@ -347,6 +347,16 @@ class TestModelErrors(unittest.TestCase):
             server.shutdown()
 
 
+class TestChatWithEscape(unittest.TestCase):
+    def test_without_tty_it_is_a_plain_chat(self):
+        class FakeClient:
+            def chat(self, messages, tools=None):
+                return {"role": "assistant", "content": "ok"}
+
+        result = jeeves.chat_with_escape(FakeClient(), [])
+        self.assertEqual(result["content"], "ok")
+
+
 class TestThinkingSpinner(unittest.TestCase):
     def test_spinner_is_quiet_when_not_a_tty(self):
         with jeeves.thinking_spinner():
