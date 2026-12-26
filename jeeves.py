@@ -10,12 +10,74 @@ The workspace is a plain folder, not a git repo. No --email, no
 identity flags: v1 has no git. History lives in wiki/log.txt.
 """
 
+import json
+import os
+import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
 
 DEFAULT_MODEL = "http://127.0.0.1:11434/v1"
+DEFAULT_MODEL_NAME = "local"
 USAGE = (
-    "usage: jeeves.py [--model <endpoint>] run|daemon [workspace-dir]"
+    "usage: jeeves.py [--model <endpoint>] [--model-name <name>] "
+    "run|daemon [workspace-dir]"
 )
+
+SYSTEM_PROMPT = """You maintain a plain-text wiki. The workspace has
+raw/ with immutable source material you may read but never edit, and
+wiki/ with plain .txt pages you own, plus index.txt and log.txt.
+
+Ingest every new file in raw/: read it, write a plain-text page in
+wiki/ that captures what it says, add it to wiki/index.txt, and log
+the change in wiki/log.txt. Use plain text only: no markdown, no
+headings, no bold, no code fences. Keep pages short and factual.
+Use the read, write, and shell tools. When done, reply with a
+short summary and no tool calls."""
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "read",
+            "description": "Read a text file and return its contents.",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write",
+            "description": "Write a text file, creating parent directories.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "shell",
+            "description": "Run a shell command and return its output.",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    },
+]
 
 
 class UsageError(ValueError):
@@ -25,51 +87,240 @@ class UsageError(ValueError):
 def parse_args(argv):
     """Parse argv into a config dict, or raise UsageError.
 
-    Accepts --model in both "--model value" and "--model=value"
-    forms, followed by a run or daemon subcommand and an optional
-    workspace directory (default ".").
+    Accepts --model and --model-name in both "--flag value" and
+    "--flag=value" forms, followed by a run or daemon subcommand
+    and an optional workspace directory (default ".").
     """
-    model = DEFAULT_MODEL
-    mode = None
-    workspace = "."
+    config = {
+        "model": DEFAULT_MODEL,
+        "model_name": DEFAULT_MODEL_NAME,
+        "mode": None,
+        "workspace": ".",
+    }
     i = 0
     while i < len(argv):
         arg = argv[i]
-        if arg == "--model":
+        if arg in ("--model", "--model-name"):
             if i + 1 >= len(argv):
-                raise UsageError("--model needs a value")
-            model = argv[i + 1]
+                raise UsageError(arg + " needs a value")
+            key = "model" if arg == "--model" else "model_name"
+            config[key] = argv[i + 1]
             i += 2
             continue
         if arg.startswith("--model="):
-            model = arg[len("--model="):]
-            if not model:
+            value = arg[len("--model="):]
+            if not value:
                 raise UsageError("--model needs a value")
+            config["model"] = value
+            i += 1
+            continue
+        if arg.startswith("--model-name="):
+            value = arg[len("--model-name="):]
+            if not value:
+                raise UsageError("--model-name needs a value")
+            config["model_name"] = value
             i += 1
             continue
         if arg.startswith("--"):
             raise UsageError("unknown flag: " + arg)
-        if mode is None:
+        if config["mode"] is None:
             if arg not in ("run", "daemon"):
                 raise UsageError("unknown subcommand: " + arg)
-            mode = arg
+            config["mode"] = arg
             i += 1
             continue
-        if workspace == ".":
-            workspace = arg
+        if config["workspace"] == ".":
+            config["workspace"] = arg
             i += 1
             continue
         raise UsageError("unexpected argument: " + arg)
-    if mode is None:
+    if config["mode"] is None:
         raise UsageError("missing subcommand: run or daemon")
-    return {"model": model, "mode": mode, "workspace": workspace}
+    return config
+
+
+def chat_url(endpoint):
+    """Turn a model endpoint into a chat completions URL."""
+    endpoint = endpoint.rstrip("/")
+    if endpoint.endswith("/v1"):
+        return endpoint + "/chat/completions"
+    return endpoint + "/v1/chat/completions"
+
+
+class ModelClient:
+    """OpenAI-compatible chat completions client, stdlib only."""
+
+    def __init__(self, endpoint, model_name, timeout=120):
+        self.url = chat_url(endpoint)
+        self.model_name = model_name
+        self.timeout = timeout
+
+    def chat(self, messages, tools=None):
+        body = {
+            "model": self.model_name,
+            "messages": messages,
+            "stream": False,
+        }
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+        request = urllib.request.Request(
+            self.url,
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, OSError) as exc:
+            raise RuntimeError("model request failed: %s" % exc)
+        choices = payload.get("choices") or []
+        if not choices:
+            raise RuntimeError("model returned no choices")
+        return choices[0].get("message") or {}
+
+
+def execute_tool(name, arguments, workspace):
+    """Execute one tool call and return its result as text."""
+    if name == "read":
+        path = os.path.join(workspace, arguments["path"])
+        with open(path, "r", encoding="utf-8") as handle:
+            return handle.read()
+    if name == "write":
+        path = os.path.join(workspace, arguments["path"])
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(arguments["content"])
+        return "wrote %s" % arguments["path"]
+    if name == "shell":
+        proc = subprocess.run(
+            arguments["command"],
+            shell=True,
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        output = proc.stdout
+        if proc.stderr:
+            output += "\n[stderr]\n" + proc.stderr
+        return output or "(no output)"
+    return "unknown tool: %s" % name
+
+
+def run_agent(client, workspace, prompt, max_turns=10):
+    """Run one agent loop until the model replies without tool calls."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": prompt},
+    ]
+    for _ in range(max_turns):
+        message = client.chat(messages, tools=TOOLS)
+        messages.append(message)
+        tool_calls = message.get("tool_calls") or []
+        if not tool_calls:
+            return message.get("content") or ""
+        for call in tool_calls:
+            function = call.get("function") or {}
+            try:
+                arguments = json.loads(function.get("arguments") or "{}")
+            except ValueError:
+                arguments = {}
+            try:
+                result = execute_tool(function.get("name"), arguments, workspace)
+            except Exception as exc:  # tool errors go back to the model
+                result = "error: %s" % exc
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id"),
+                    "content": result,
+                }
+            )
+    return "agent stopped after %d turns" % max_turns
+
+
+def ensure_wiki(workspace):
+    wiki = os.path.join(workspace, "wiki")
+    os.makedirs(wiki, exist_ok=True)
+    for name in ("index.txt", "log.txt"):
+        path = os.path.join(wiki, name)
+        if not os.path.exists(path):
+            open(path, "w", encoding="utf-8").close()
+
+
+def append_log(workspace, entry):
+    ensure_wiki(workspace)
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with open(os.path.join(workspace, "wiki", "log.txt"), "a", encoding="utf-8") as handle:
+        handle.write("%s %s\n" % (stamp, entry))
+
+
+def list_raw(workspace):
+    raw = os.path.join(workspace, "raw")
+    if not os.path.isdir(raw):
+        return []
+    return sorted(
+        name
+        for name in os.listdir(raw)
+        if os.path.isfile(os.path.join(raw, name))
+    )
+
+
+def raw_snapshot(workspace):
+    raw = os.path.join(workspace, "raw")
+    snapshot = {}
+    if not os.path.isdir(raw):
+        return snapshot
+    for name in os.listdir(raw):
+        path = os.path.join(raw, name)
+        if os.path.isfile(path):
+            stat = os.stat(path)
+            snapshot[name] = (stat.st_mtime, stat.st_size)
+    return snapshot
+
+
+def ingest(workspace, client):
+    """Ask the agent to ingest everything currently in raw/."""
+    ensure_wiki(workspace)
+    files = list_raw(workspace)
+    if not files:
+        return "nothing to ingest"
+    prompt = (
+        "Ingest these files from raw/: %s. Read each one, write a "
+        "plain-text page in wiki/, update wiki/index.txt, and log "
+        "each change in wiki/log.txt." % ", ".join(files)
+    )
+    summary = run_agent(client, workspace, prompt)
+    append_log(workspace, "ingest %s: %s" % (", ".join(files), summary))
+    return summary
+
+
+def run_mode(config):
+    client = ModelClient(config["model"], config["model_name"])
+    print(ingest(config["workspace"], client))
+    return 0
+
+
+def daemon_mode(config, interval=30):
+    client = ModelClient(config["model"], config["model_name"])
+    seen = raw_snapshot(config["workspace"])
+    while True:
+        time.sleep(interval)
+        current = raw_snapshot(config["workspace"])
+        if current != seen:
+            seen = current
+            print(ingest(config["workspace"], client))
 
 
 def run_main(argv):
     """Run Jeeves. Returns a process exit code.
 
-    2 means bad arguments. 1 means the scaffold only: the agent
-    loop has not landed yet. 0 is for a real run, once it exists.
+    2 means bad arguments. 0 means a successful run or daemon
+    start. Daemon mode runs until interrupted.
     """
     try:
         config = parse_args(argv)
@@ -77,11 +328,10 @@ def run_main(argv):
         print(USAGE, file=sys.stderr)
         print("jeeves: " + str(exc), file=sys.stderr)
         return 2
-    print(
-        "jeeves scaffold: mode=%s model=%s workspace=%s"
-        % (config["mode"], config["model"], config["workspace"])
-    )
-    return 1
+    if config["mode"] == "daemon":
+        daemon_mode(config)
+        return 0
+    return run_mode(config)
 
 
 def main():

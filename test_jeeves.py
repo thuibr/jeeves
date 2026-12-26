@@ -1,4 +1,9 @@
+import json
+import os
+import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import jeeves
 
@@ -15,6 +20,7 @@ class TestParseArgs(unittest.TestCase):
     def test_defaults(self):
         config = jeeves.parse_args(["run"])
         self.assertEqual(config["model"], jeeves.DEFAULT_MODEL)
+        self.assertEqual(config["model_name"], jeeves.DEFAULT_MODEL_NAME)
         self.assertEqual(config["mode"], "run")
         self.assertEqual(config["workspace"], ".")
 
@@ -24,6 +30,12 @@ class TestParseArgs(unittest.TestCase):
         )
         self.assertEqual(config["model"], "http://127.0.0.1:1234/v1")
         self.assertEqual(config["mode"], "daemon")
+
+    def test_model_name_flag(self):
+        config = jeeves.parse_args(
+            ["--model-name", "qwen3", "--model-name=llama", "run"]
+        )
+        self.assertEqual(config["model_name"], "llama")
 
     def test_invalid(self):
         bad = [
@@ -40,13 +52,197 @@ class TestParseArgs(unittest.TestCase):
                 jeeves.parse_args(argv)
 
 
+class TestChatUrl(unittest.TestCase):
+    def test_v1_endpoint(self):
+        self.assertEqual(
+            jeeves.chat_url("http://x/v1"),
+            "http://x/v1/chat/completions",
+        )
+
+    def test_bare_endpoint(self):
+        self.assertEqual(
+            jeeves.chat_url("https://tunnel.example.com/"),
+            "https://tunnel.example.com/v1/chat/completions",
+        )
+
+
+class TestExecuteTool(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.workspace = self.tmp.name
+
+    def test_write_then_read(self):
+        result = jeeves.execute_tool(
+            "write", {"path": "wiki/note.txt", "content": "hello"}, self.workspace
+        )
+        self.assertIn("wrote", result)
+        self.assertEqual(
+            jeeves.execute_tool("read", {"path": "wiki/note.txt"}, self.workspace),
+            "hello",
+        )
+
+    def test_shell(self):
+        result = jeeves.execute_tool("shell", {"command": "echo hi"}, self.workspace)
+        self.assertIn("hi", result)
+
+    def test_unknown_tool(self):
+        self.assertIn("unknown", jeeves.execute_tool("nope", {}, self.workspace))
+
+
+class TestWikiHelpers(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.workspace = self.tmp.name
+
+    def test_ensure_wiki_and_log(self):
+        jeeves.ensure_wiki(self.workspace)
+        self.assertTrue(os.path.exists(os.path.join(self.workspace, "wiki", "index.txt")))
+        jeeves.append_log(self.workspace, "test entry")
+        with open(os.path.join(self.workspace, "wiki", "log.txt")) as handle:
+            self.assertIn("test entry", handle.read())
+
+    def test_list_raw_empty(self):
+        self.assertEqual(jeeves.list_raw(self.workspace), [])
+
+
+class FakeModel:
+    """Serves canned chat completions: read, then write, then done."""
+
+    def __init__(self):
+        self.responses = [
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "read",
+                                        "arguments": json.dumps(
+                                            {"path": "raw/note.txt"}
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "2",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "write",
+                                        "arguments": json.dumps(
+                                            {
+                                                "path": "wiki/note.txt",
+                                                "content": "Summary of note.",
+                                            }
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "Ingested note.txt.",
+                        }
+                    }
+                ]
+            },
+        ]
+        self.index = 0
+
+    def handler(self):
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                payload = outer.responses[min(outer.index, len(outer.responses) - 1)]
+                outer.index += 1
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        return Handler
+
+
+class TestAgentLoop(unittest.TestCase):
+    def test_ingest_end_to_end(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            os.makedirs(os.path.join(workspace, "raw"))
+            with open(os.path.join(workspace, "raw", "note.txt"), "w") as handle:
+                handle.write("A source note about testing.")
+            fake = FakeModel()
+            server = HTTPServer(("127.0.0.1", 0), fake.handler())
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+                client = jeeves.ModelClient(endpoint, "local")
+                summary = jeeves.ingest(workspace, client)
+            finally:
+                server.shutdown()
+            self.assertIn("Ingested", summary)
+            with open(os.path.join(workspace, "wiki", "note.txt")) as handle:
+                self.assertIn("Summary of note.", handle.read())
+            with open(os.path.join(workspace, "wiki", "log.txt")) as handle:
+                self.assertIn("ingest note.txt", handle.read())
+
+
+class TestRunMode(unittest.TestCase):
+    def test_run_mode_ingests(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            os.makedirs(os.path.join(workspace, "raw"))
+            with open(os.path.join(workspace, "raw", "note.txt"), "w") as handle:
+                handle.write("A source note about testing.")
+            fake = FakeModel()
+            server = HTTPServer(("127.0.0.1", 0), fake.handler())
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+                config = {
+                    "model": endpoint,
+                    "model_name": "local",
+                    "mode": "run",
+                    "workspace": workspace,
+                }
+                self.assertEqual(jeeves.run_mode(config), 0)
+            finally:
+                server.shutdown()
+
+
 class TestRunMain(unittest.TestCase):
     def test_bad_args_exit_2(self):
         self.assertEqual(jeeves.run_main(["--email", "x@y", "run"]), 2)
-
-    def test_scaffold_exit_1(self):
-        self.assertEqual(jeeves.run_main(["run"]), 1)
-        self.assertEqual(jeeves.run_main(["daemon"]), 1)
 
 
 if __name__ == "__main__":
