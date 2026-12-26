@@ -10,17 +10,35 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # No actions/checkout: this is a SHA-256 repo, and checkout
+      # inits a SHA-1 repo, then cannot fetch SHA-256 objects.
+      # Clone manually with the right object format instead.
+      - name: clone (SHA-256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch --depth=1 origin "${{ github.head_ref || github.ref_name }}"
+          git checkout FETCH_HEAD
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -coverprofile=coverage.out ./...
+      - name: coverage gate (minimum 80 percent)
+        run: |
+          go tool cover -func=coverage.out | awk '
+            /^total:/ { gsub(/%/, "", $3); if ($3 < 80) { print "coverage " $3 " percent is below the 80 percent minimum"; exit 1 } print "total coverage: " $3 " percent"; found=1 }
+            END { if (!found) { print "no total coverage line found"; exit 1 } }'
 
   integration:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: clone (SHA-256 repo)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch --depth=1 origin "${{ github.head_ref || github.ref_name }}"
+          git checkout FETCH_HEAD
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
