@@ -347,6 +347,41 @@ class TestModelErrors(unittest.TestCase):
             server.shutdown()
 
 
+class TestChatWithEscape(unittest.TestCase):
+    def test_esc_aborts_the_request(self):
+        class SlowClient:
+            def chat(self, messages, tools=None):
+                time.sleep(5)
+                return {"role": "assistant", "content": "too late"}
+
+        class FakeStdin:
+            def isatty(self):
+                return True
+
+            def fileno(self):
+                return 0
+
+        fake_termios = mock.Mock()
+        fake_termios.tcgetattr.return_value = "settings"
+        with (
+            mock.patch("jeeves.termios", fake_termios),
+            mock.patch("jeeves.tty"),
+            mock.patch("sys.stdin", FakeStdin()),
+            mock.patch("select.select", return_value=([object()], [], [])),
+            mock.patch("os.read", return_value=b"\x1b"),
+        ):
+            result = jeeves.chat_with_escape(SlowClient(), [])
+        self.assertIsNone(result)
+
+    def test_without_tty_it_is_a_plain_chat(self):
+        class FakeClient:
+            def chat(self, messages, tools=None):
+                return {"role": "assistant", "content": "ok"}
+
+        result = jeeves.chat_with_escape(FakeClient(), [])
+        self.assertEqual(result["content"], "ok")
+
+
 class TestThinkingSpinner(unittest.TestCase):
     def test_spinner_is_quiet_when_not_a_tty(self):
         with jeeves.thinking_spinner():

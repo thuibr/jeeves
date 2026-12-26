@@ -13,10 +13,18 @@ in a workspace AGENTS.md, if they want one."""
 import contextlib
 import json
 import os
+import select
 import subprocess
 import threading
 import sys
 import time
+
+try:
+    import termios
+    import tty
+except ImportError:  # Windows: no Esc-during-chat, Ctrl-C still works
+    termios = None
+    tty = None
 import urllib.error
 import urllib.request
 
@@ -366,6 +374,48 @@ def print_tool_call(name, arguments):
 
 
 
+def chat_with_escape(client, messages, tools=None):
+    """Chat, but return None at once if the user presses Esc.
+
+    The request runs in a worker thread while the main thread
+    watches stdin in raw mode. Without a terminal, this is a plain
+    chat call. A worker abandoned by Esc is a daemon thread and
+    exits with the process.
+    """
+    if termios is None or not sys.stdin.isatty():
+        return client.chat(messages, tools=tools)
+    outcome = {}
+
+    def work():
+        try:
+            outcome["message"] = client.chat(messages, tools=tools)
+        except Exception as exc:
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    fd = sys.stdin.fileno()
+    old_settings = termios.tcgetattr(fd)
+    try:
+        tty.setraw(fd)
+        with thinking_spinner():
+            while thread.is_alive():
+                ready, _, _ = select.select([sys.stdin], [], [], 0.1)
+                if ready:
+                    try:
+                        data = os.read(fd, 1)
+                    except OSError:
+                        data = b""
+                    if data == b"\x1b":
+                        return None
+                thread.join(timeout=0.05)
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("message")
+
+
 def run_agent(client, workspace, prompt, max_turns=20):
     """Run one agent loop until the model replies without tool calls."""
     system = SYSTEM_PROMPT
@@ -377,8 +427,9 @@ def run_agent(client, workspace, prompt, max_turns=20):
         {"role": "user", "content": prompt},
     ]
     for _ in range(max_turns):
-        with thinking_spinner():
-            message = client.chat(messages, tools=TOOLS)
+        message = chat_with_escape(client, messages, tools=TOOLS)
+        if message is None:
+            return "stopped by user (Esc)"
         messages.append(message)
         tool_calls = message.get("tool_calls") or []
         if not tool_calls:
