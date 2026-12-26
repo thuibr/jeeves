@@ -7,35 +7,32 @@ stop and ask before changing either.
 What Jeeves is
 
 One agent. One directory. Self-hosted. Linux only. No sign-ups.
-A general-purpose agent with read, write, and shell tools. The
-default job is a plain-text wiki: ingest raw/ sources, compound
-knowledge into wiki/, answer from wiki/, log every change. Given
-a task, Jeeves does the task instead. The core is hackable, not
+A general-purpose agent with read, write, and shell tools. There
+is no default job and no built-in wiki. The user sets up the job
+themselves in a workspace AGENTS.md. The core is hackable, not
 extensible: one readable Python file, small functions, no plugin
 system, no framework.
 
-Wiki schema (Jeeves loads this file at runtime)
+User setup (Jeeves loads this file at runtime)
 
 When a workspace contains AGENTS.md (or AGENTS.txt), Jeeves
-appends it to the system prompt. It is the schema for the wiki,
-written in plain text and editable by hand.
+appends it to the system prompt. The user writes it in plain text:
+the job, the folder layout, the conventions, and what may be read
+or edited. Without one, Jeeves is a bare agent that does exactly
+the task it is given.
 
   workspace/
-    raw/          immutable source material: read, never edit
-    wiki/         agent-owned plain .txt pages, index.txt, log.txt
-    AGENTS.md     this schema, if present
+    AGENTS.md     optional user setup, if present
+    ...           whatever the user defines
 
-Rules for the wiki:
+For the daemon, the user adds one line to AGENTS.md:
 
-1. raw/ is immutable. The agent reads it, never edits it.
-2. wiki/ is the agent's own, plain text only: no markdown, no
-   headings, no bold, no code fences. Pages are short and factual.
-3. Ingest every new raw/ file: read it, write a wiki page, add
-   it to wiki/index.txt, log the change in wiki/log.txt.
-4. Every agent action ends in a log entry in wiki/log.txt.
-5. Learning happens only through the wiki. No hidden memory, no
-   vector database, no skills, no plugins. A human can read,
-   edit, or delete any learned fact.
+  watch task: <task to run when workspace files change>
+
+Without a watch task line, daemon refuses to start. Learning
+through files the user defines only: no hidden memory, no vector
+database, no skills, no plugins. A human can read, edit, or
+delete any learned fact.
 
 Design philosophy
 
@@ -78,15 +75,16 @@ Hard rules
    model server runs on the Mac Studio.
 
 3. Headless, always-on via systemd. Two modes: run does one job
-   and exits. daemon stays up, polls raw/ every 30 seconds, ingests,
-   and logs every change. No daemon framework, no IPC server, no message
-   queue, no in-memory state beyond the loop. State lives in the
-   workspace: raw/, wiki/, index.txt, log.txt. The daemon runs
+   and exits. daemon stays up, polls the workspace every 30 seconds,
+   and runs the watch task from AGENTS.md when files change. No
+   daemon framework, no IPC server, no message queue, no in-memory
+   state beyond the loop. State lives in the workspace files the
+   user defines. The daemon runs
    as the dedicated jeeves user under a systemd unit, never as root.
 
 4. The workspace is a plain folder, not a git repo. No git, no
    commits, no --email or --name flags, no identity configuration.
-   History lives in wiki/log.txt. The Jeeves project repo on GitHub
+   History lives in the workspace files the user defines. The Jeeves project repo on GitHub
    is code versioning only and is separate from the workspace.
 
 5. No sandbox in v1. The security boundary is the dedicated
@@ -101,15 +99,13 @@ Hard rules
    no headings, no tables, no bold, no code fences. This includes
    this file and DESIGN.txt. Terminal readable, always.
 
-7. raw/ is immutable. The agent reads it, never edits it. wiki/ is
-   the agent's own, plain text, with index.txt and log.txt. Every
-   agent action ends in a log entry in wiki/log.txt.
+7. The job, the layout, and the conventions come from the user's
+   workspace AGENTS.md, or from the task itself. No built-in wiki,
+   no built-in folders, no built-in rules.
 
-8. Learning happens only through the wiki. No hidden memory, no
-   vector database, no skills, no plugins, no learned state outside
-   git. If the agent learns something, it writes it to wiki/ and
-   log.txt and logs it. A human can read, edit, or delete any
-   learned fact.
+8. Learning happens only through files the user defines. No hidden
+   memory, no vector database, no skills, no plugins. A human can
+   read, edit, or delete any learned fact.
 
 9. No config files, no state database. Settings come from CLI flags
    only: --endpoint, --model, --api-key.

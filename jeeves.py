@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jeeves: a host-side orchestrator for a plain-text LLM wiki.
+"""Jeeves: a general-purpose agent in one workspace directory.
 
 A local-model client plus a tool launcher. Python 3, standard library
 only, no pip dependencies. There is no sandbox in v1: tools run with
@@ -7,8 +7,8 @@ full filesystem access as the dedicated jeeves user, and isolation is
 the user's responsibility via a VM or container.
 
 The workspace is a plain folder, not a git repo. No --email, no
-identity flags: v1 has no git. History lives in wiki/log.txt.
-"""
+identity flags: v1 has no git. The user sets up the job themselves
+in a workspace AGENTS.md, if they want one."""
 
 import json
 import os
@@ -17,7 +17,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "local"
@@ -30,14 +29,9 @@ SYSTEM_PROMPT = """You are a general-purpose agent working in one
 workspace directory. You have read, write, and shell tools and
 full filesystem access as the dedicated jeeves user.
 
-The default job is a plain-text wiki: raw/ holds immutable source
-material you may read but never edit, wiki/ holds plain .txt pages
-you own, plus index.txt and log.txt. Ingest new raw/ files into
-wiki/, use plain text only (no markdown, no headings, no bold, no
-code fences), and log every change in wiki/log.txt. When given a
-specific task, do that task instead, using the same plain-text
-rules and logging what you changed. When done, reply with a short
-summary and no tool calls."""
+Do the task you are given, using the tools. If a workspace
+AGENTS.md or AGENTS.txt schema is provided, follow it. When done,
+reply with a short summary and no tool calls."""
 
 TOOLS = [
     {
@@ -157,6 +151,8 @@ def parse_args(argv):
         raise UsageError("unexpected argument: " + arg)
     if config["mode"] is None:
         raise UsageError("missing subcommand: run, daemon, or list")
+    if config["mode"] == "run" and not config["task"]:
+        raise UsageError("run needs a task after the workspace")
     return config
 
 
@@ -320,60 +316,32 @@ def run_agent(client, workspace, prompt, max_turns=10):
     return "agent stopped after %d turns" % max_turns
 
 
-def ensure_wiki(workspace):
-    wiki = os.path.join(workspace, "wiki")
-    os.makedirs(wiki, exist_ok=True)
-    for name in ("index.txt", "log.txt"):
-        path = os.path.join(wiki, name)
-        if not os.path.exists(path):
-            open(path, "w", encoding="utf-8").close()
-
-
-def append_log(workspace, entry):
-    ensure_wiki(workspace)
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-    with open(os.path.join(workspace, "wiki", "log.txt"), "a", encoding="utf-8") as handle:
-        handle.write("%s %s\n" % (stamp, entry))
-
-
-def list_raw(workspace):
-    raw = os.path.join(workspace, "raw")
-    if not os.path.isdir(raw):
-        return []
-    return sorted(
-        name
-        for name in os.listdir(raw)
-        if os.path.isfile(os.path.join(raw, name))
-    )
-
-
-def raw_snapshot(workspace):
-    raw = os.path.join(workspace, "raw")
+def workspace_snapshot(workspace):
+    """Map every file under the workspace to (mtime, size)."""
     snapshot = {}
-    if not os.path.isdir(raw):
-        return snapshot
-    for name in os.listdir(raw):
-        path = os.path.join(raw, name)
-        if os.path.isfile(path):
+    for root, dirs, files in os.walk(workspace):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        for name in files:
+            path = os.path.join(root, name)
             stat = os.stat(path)
-            snapshot[name] = (stat.st_mtime, stat.st_size)
+            snapshot[os.path.relpath(path, workspace)] = (
+                stat.st_mtime,
+                stat.st_size,
+            )
     return snapshot
 
 
-def ingest(workspace, client):
-    """Ask the agent to ingest everything currently in raw/."""
-    ensure_wiki(workspace)
-    files = list_raw(workspace)
-    if not files:
-        return "nothing to ingest"
-    prompt = (
-        "Ingest these files from raw/: %s. Read each one, write a "
-        "plain-text page in wiki/, update wiki/index.txt, and log "
-        "each change in wiki/log.txt." % ", ".join(files)
-    )
-    summary = run_agent(client, workspace, prompt)
-    append_log(workspace, "ingest %s: %s" % (", ".join(files), summary))
-    return summary
+def watch_task(workspace):
+    """Return the daemon task from the schema, or empty string.
+
+    The schema (AGENTS.md or AGENTS.txt) may contain a line:
+
+      watch task: <task to run when workspace files change>
+    """
+    for line in load_schema(workspace).splitlines():
+        if line.lower().startswith("watch task:"):
+            return line[len("watch task:"):].strip()
+    return ""
 
 
 def make_client(config):
@@ -383,13 +351,7 @@ def make_client(config):
 
 
 def run_mode(config):
-    client = make_client(config)
-    if config["task"]:
-        summary = run_agent(client, config["workspace"], config["task"])
-        append_log(config["workspace"], "task: %s" % summary)
-        print(summary)
-        return 0
-    print(ingest(config["workspace"], client))
+    print(run_agent(make_client(config), config["workspace"], config["task"]))
     return 0
 
 
@@ -400,17 +362,25 @@ def list_mode(config):
 
 
 def daemon_mode(config, interval=30):
+    task = watch_task(config["workspace"])
+    if not task:
+        print(
+            "jeeves: daemon needs a 'watch task:' line in AGENTS.md",
+            file=sys.stderr,
+        )
+        return 1
     client = make_client(config)
-    seen = raw_snapshot(config["workspace"])
+    seen = workspace_snapshot(config["workspace"])
     while True:
         time.sleep(interval)
-        current = raw_snapshot(config["workspace"])
+        current = workspace_snapshot(config["workspace"])
         if current != seen:
             seen = current
             try:
-                print(ingest(config["workspace"], client))
+                print(run_agent(client, config["workspace"], task))
             except RuntimeError as exc:
                 print("jeeves: %s" % exc, file=sys.stderr)
+    return 0
 
 
 def run_main(argv):
@@ -427,8 +397,7 @@ def run_main(argv):
         return 2
     try:
         if config["mode"] == "daemon":
-            daemon_mode(config)
-            return 0
+            return daemon_mode(config)
         if config["mode"] == "list":
             return list_mode(config)
         return run_mode(config)

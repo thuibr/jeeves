@@ -5,11 +5,10 @@ tested on Linux; untested on macOS and Windows, but presumed to
 work if a system python3 is installed.
 
 Jeeves is a general-purpose agent with read, write, and shell
-tools. Its default job is a plain-text wiki: it ingests raw/
-sources, compounds knowledge into wiki/, answers from wiki/, and
-logs every change. Given a task, it does the task instead. The
-model runs on the user's local Mac Studio. The Linux box runs
-Jeeves only.
+tools. There is no default job: the user sets up the job
+themselves in a workspace AGENTS.md, and Jeeves loads it at
+runtime. The model runs on the user's local Mac Studio. The
+Linux box runs Jeeves only.
 
 Requirements
 
@@ -42,25 +41,21 @@ First run
 
 Create a workspace. It is a plain folder, not a git repo:
 
-  mkdir -p /srv/jeeves/raw /srv/jeeves/wiki
-  touch /srv/jeeves/wiki/index.txt /srv/jeeves/wiki/log.txt
+  mkdir -p /srv/jeeves
 
-Run Jeeves headless, from the workspace:
+Write your setup in /srv/jeeves/AGENTS.md, or skip it and just
+give tasks. Run Jeeves headless:
 
-  jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 run /srv/jeeves
+  jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 run /srv/jeeves do something
 
 --endpoint is the Mac Studio model server, --model is the model name
 to ask it for. Use the Mac's LAN address
 and open the model port on the Mac only to this box. run does one
 job and exits.
 
-With no task, run ingests raw/. With a task, run does the task
-instead, and logs it:
-
-  jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 run /srv/jeeves summarize raw/notes.txt into wiki/notes.txt
-
-If the workspace has an AGENTS.md, Jeeves appends it to the system
-prompt as the wiki schema. If the server needs a key, add
+run needs a task after the workspace. If the workspace has an
+AGENTS.md, Jeeves appends it to the system prompt as the user
+setup. If the server needs a key, add
 --api-key <key> to any command; it is sent as an Authorization
 header. To see what the server offers:
 
@@ -68,8 +63,9 @@ header. To see what the server offers:
 
 Always-on: systemd service (recommended)
 
-daemon mode stays up and polls raw/ every 30 seconds, ingesting new
-files into wiki/ and logging every change. No timer, no cron, no
+daemon mode stays up and polls the workspace every 30 seconds,
+running the watch task from AGENTS.md when files change. Without
+a watch task line in AGENTS.md, daemon refuses to start. No timer, no cron, no
 inotify, no message queue: a Python loop plus this unit. Create
 /etc/systemd/system/jeeves.service:
 

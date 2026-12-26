@@ -9,11 +9,11 @@ framework, before anything works. Jeeves does the opposite, the way
 Go did: a small, stable core, stdlib first, and additions made slowly,
 one at a time, only when a concrete need is proven.
 
-A general-purpose agent in one directory. The default job is a
-plain-text wiki: ingest raw sources, compound knowledge into
-wiki/, answer from wiki/, log every change. Given a task, Jeeves
-does the task instead. The core is hackable, not extensible: one
-readable Python file, small functions, no plugin system.
+A general-purpose agent in one directory. There is no default
+job. The user sets up the job themselves in a workspace AGENTS.md,
+and Jeeves loads it at runtime. The core is hackable, not
+extensible: one readable Python file, small functions, no plugin
+system.
 
 Rules for additions: a concrete need, not a maybe. One thing at a
 time. Agree on it first, build it, test it, then move on. Delete
@@ -44,16 +44,15 @@ skills, plugins, and a sprawling tool set. Powerful, but a kitchen
 sink: learning is hidden, stateful, and hard to inspect or undo.
 
 Jeeves learns the same way in effect, through one mechanism only:
-the wiki. Every interaction that adds knowledge writes plain text
-to wiki/, indexes it in index.txt, records it in log.txt, and
-commits it. Learning is explicit, readable, versioned, and
-deletable by a human at any time. No hidden memory, no vector
-database, no learned skills, no plugin system.
+files the user defines in a workspace AGENTS.md. Every interaction
+that adds knowledge writes plain text to a file the human chose.
+Learning is explicit, readable, and deletable by a human at any
+time. No hidden memory, no vector database, no learned skills, no
+plugin system.
 
-Corrections are learning too. A human edits a wiki page or drops a
-correcting file in raw/, the agent revises the affected pages, and
-logs why. Learning by revision, in the open, not by tuning weights
-or accumulating opaque state.
+Corrections are learning too. A human edits a file, the agent
+revises it, and says why. Learning by revision, in the open, not
+by tuning weights or accumulating opaque state.
 
 Principle
 
@@ -72,7 +71,7 @@ network, to reach the Mac Studio model endpoint, which is why
 No sandbox in v1, deliberately
 
 The sandbox posture was dropped for v1 to keep the core loop small:
-read, write, and shell, plus the wiki conventions. A sandbox is an
+read, write, and shell. A sandbox is an
 addition, not a foundation. When it returns, it returns one piece
 at a time, in this order: Landlock for the filesystem, unshare for
 namespaces, cgroups v2 for resources, seccomp last. Until then,
@@ -125,25 +124,24 @@ box, ideally in a VM or container of its own. Shared hosting puts
 the agent next to other people's things. Check the VPS tab, not
 the Shared tab.
 
-The directory (LLM wiki, Karpathy pattern)
+The workspace
 
   workspace/
-    raw/          immutable source material, agent may read, never edit
-    wiki/         agent-maintained plain text pages, index.txt, log.txt
-    AGENTS.md     optional schema, appended to the system prompt
+    AGENTS.md     optional user setup, appended to the system prompt
+    ...           whatever the user defines
 
 The workspace is a plain folder, not a git repo. No git, no
-commits, no --email flag, no identity to configure. History lives
-in wiki/log.txt, and backup is rsync or a tarball. The Jeeves
-project itself still lives in a git repo on GitHub; that is code
-versioning, not workspace versioning, and the two are separate.
+commits, no --email flag, no identity to configure. Backup is
+rsync or a tarball. The Jeeves project itself still lives in a
+git repo on GitHub; that is code versioning, not workspace
+versioning, and the two are separate.
 
 No .jeeves directory, no config file, no state database. Settings
-come from CLI flags only (--endpoint, --model, --api-key). Plain .txt files, not markdown,
-so everything reads cleanly in a terminal and diffs well. The agent
-ingests sources into raw/, writes and compounds knowledge into
-wiki/, answers queries from wiki/ first, and logs every change in
-log.txt. Human edits raw/ and curates. The agent owns wiki/.
+come from CLI flags only (--endpoint, --model, --api-key). The
+user sets up the job themselves in a workspace AGENTS.md: the
+folder layout, the conventions, what may be read or edited. Plain
+.txt files, not markdown, so everything reads cleanly in a
+terminal and diffs well.
 
 Git in the workspace (later addition only)
 
@@ -157,9 +155,9 @@ and no internet SMTP.
 Non-goals (v1)
 
 Always-on daemon, headless, via systemd. Two modes, one binary:
-run does one job and exits. daemon stays up, polls raw/ every 30
-seconds (boring polling, no inotify, no event bus), ingests new
-files into wiki/, and logs every change. No daemon framework, no IPC server,
+run does one job and exits. daemon stays up, polls the workspace
+every 30 seconds (boring polling, no inotify, no event bus), and
+runs the watch task from AGENTS.md when files change. No daemon framework, no IPC server,
 no message queue: a Python loop plus a systemd unit. The model server
 (Ollama, llama.cpp) is a separate process on the Mac Studio. The
 unit runs as the dedicated jeeves user, who has no sudo access
@@ -183,8 +181,8 @@ V1 MVP: bare minimum that works
 2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
 3. Three tools: read, write, shell, with full filesystem access.
    Isolation is the user's responsibility, via a VM or container.
-4. Wiki conventions: raw/, wiki/, index.txt, log.txt. Every agent
-   action is logged in log.txt. Nothing else.
+4. User setup via workspace AGENTS.md, loaded at runtime. No
+   built-in job, no built-in folders. Nothing else.
 
 Additions, one at a time, only after we agree and test
 
@@ -230,5 +228,5 @@ MVP order
 
 1. Orchestrator (Python, stdlib only): local model client plus tool
    loop (read, write, shell). CLI flags only, no config files.
-2. Wiki conventions: raw/, wiki/, index.txt, log.txt,
-   log-per-action.
+2. Workspace AGENTS.md setup, loaded at runtime, including the
+   daemon watch task.
