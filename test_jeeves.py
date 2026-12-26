@@ -222,6 +222,38 @@ class TestAgentLoop(unittest.TestCase):
                 self.assertIn("ingest note.txt", handle.read())
 
 
+class TestModelErrors(unittest.TestCase):
+    def test_http_error_surfaces_server_message(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                body = json.dumps(
+                    {"error": {"message": "Host is not allowed"}}
+                ).encode("utf-8")
+                self.send_response(403)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+            client = jeeves.ModelClient(endpoint, "local")
+            with self.assertRaises(RuntimeError) as caught:
+                client.chat([{"role": "user", "content": "hi"}])
+            self.assertIn("403", str(caught.exception))
+            self.assertIn("Host is not allowed", str(caught.exception))
+        finally:
+            server.shutdown()
+
+
 class TestRunMode(unittest.TestCase):
     def test_run_mode_ingests(self):
         with tempfile.TemporaryDirectory() as workspace:
@@ -248,6 +280,34 @@ class TestRunMode(unittest.TestCase):
 class TestRunMain(unittest.TestCase):
     def test_bad_args_exit_2(self):
         self.assertEqual(jeeves.run_main(["--email", "x@y", "run"]), 2)
+
+    def test_model_error_exit_1_no_traceback(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                body = b"forbidden"
+                self.send_response(403)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as workspace:
+                os.makedirs(os.path.join(workspace, "raw"))
+                with open(os.path.join(workspace, "raw", "note.txt"), "w") as handle:
+                    handle.write("note")
+                endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+                code = jeeves.run_main(["--endpoint", endpoint, "run", workspace])
+            self.assertEqual(code, 1)
+        finally:
+            server.shutdown()
 
 
 if __name__ == "__main__":

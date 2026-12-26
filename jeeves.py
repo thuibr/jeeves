@@ -173,6 +173,15 @@ class ModelClient:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read().decode("utf-8").strip()
+            except Exception:
+                detail = ""
+            raise RuntimeError(
+                "model request failed: HTTP %s%s"
+                % (exc.code, (" - " + detail) if detail else "")
+            )
         except (urllib.error.URLError, OSError) as exc:
             raise RuntimeError("model request failed: %s" % exc)
         choices = payload.get("choices") or []
@@ -313,7 +322,10 @@ def daemon_mode(config, interval=30):
         current = raw_snapshot(config["workspace"])
         if current != seen:
             seen = current
-            print(ingest(config["workspace"], client))
+            try:
+                print(ingest(config["workspace"], client))
+            except RuntimeError as exc:
+                print("jeeves: %s" % exc, file=sys.stderr)
 
 
 def run_main(argv):
@@ -328,10 +340,14 @@ def run_main(argv):
         print(USAGE, file=sys.stderr)
         print("jeeves: " + str(exc), file=sys.stderr)
         return 2
-    if config["mode"] == "daemon":
-        daemon_mode(config)
-        return 0
-    return run_mode(config)
+    try:
+        if config["mode"] == "daemon":
+            daemon_mode(config)
+            return 0
+        return run_mode(config)
+    except RuntimeError as exc:
+        print("jeeves: %s" % exc, file=sys.stderr)
+        return 1
 
 
 def main():
