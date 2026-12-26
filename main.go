@@ -15,15 +15,21 @@ import (
 )
 
 func main() {
-	cfg, err := parseArgs(os.Args[1:])
+	os.Exit(runMain(os.Args[1:]))
+}
+
+// runMain returns the process exit code: 2 for bad arguments, 1 for
+// the current scaffold, 0 once the agent loop lands.
+func runMain(args []string) int {
+	cfg, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "jeeves:", err)
 		fmt.Fprintln(os.Stderr, "usage: jeeves --email you@example.com --name Jeeves [--model <endpoint>] run [workspace-dir]")
-		os.Exit(2)
+		return 2
 	}
 	fmt.Fprintf(os.Stderr, "jeeves: identity %s <%s>, workspace %s\n", cfg.name, cfg.email, cfg.dir)
 	fmt.Fprintln(os.Stderr, "jeeves: scaffold only — agent loop not implemented")
-	os.Exit(1)
+	return 1
 }
 
 type config struct {

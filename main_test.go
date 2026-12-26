@@ -25,6 +25,15 @@ func TestParseArgsEqualsFormAndDefaults(t *testing.T) {
 	}
 }
 
+func TestRunMainExitCodes(t *testing.T) {
+	if code := runMain([]string{"run"}); code != 2 {
+		t.Fatalf("expected exit 2 for missing flags, got %d", code)
+	}
+	if code := runMain([]string{"--email", "you@example.com", "--name", "Jeeves", "run"}); code != 1 {
+		t.Fatalf("expected exit 1 for scaffold, got %d", code)
+	}
+}
+
 func TestParseArgsRequiresEmailAndName(t *testing.T) {
 	for _, args := range [][]string{
 		{"--name", "Jeeves", "run"},
