@@ -340,6 +340,12 @@ class TestModelErrors(unittest.TestCase):
             server.shutdown()
 
 
+class TestThinkingSpinner(unittest.TestCase):
+    def test_spinner_is_quiet_when_not_a_tty(self):
+        with jeeves.thinking_spinner():
+            pass
+
+
 class TestColor(unittest.TestCase):
     def test_no_color_when_not_a_tty(self):
         self.assertFalse(jeeves.use_color())
