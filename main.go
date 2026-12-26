@@ -6,6 +6,7 @@
 // Usage:
 //
 //	jeeves --email you@example.com --name Jeeves [--model <endpoint>] run [workspace-dir]
+//	jeeves --email you@example.com --name Jeeves [--model <endpoint>] daemon [workspace-dir]
 package main
 
 import (
@@ -27,7 +28,7 @@ func runMain(args []string) int {
 		fmt.Fprintln(os.Stderr, "usage: jeeves --email you@example.com --name Jeeves [--model <endpoint>] run [workspace-dir]")
 		return 2
 	}
-	fmt.Fprintf(os.Stderr, "jeeves: identity %s <%s>, workspace %s\n", cfg.name, cfg.email, cfg.dir)
+	fmt.Fprintf(os.Stderr, "jeeves: identity %s <%s>, mode %s, workspace %s\n", cfg.name, cfg.email, cfg.mode, cfg.dir)
 	fmt.Fprintln(os.Stderr, "jeeves: scaffold only — agent loop not implemented")
 	return 1
 }
@@ -36,6 +37,7 @@ type config struct {
 	email string
 	name  string
 	model string
+	mode  string // "run" (one-shot) or "daemon" (always-on)
 	dir   string
 }
 
@@ -85,9 +87,10 @@ func parseArgs(args []string) (config, error) {
 	if cfg.name == "" {
 		return cfg, fmt.Errorf("--name is required")
 	}
-	if len(positional) == 0 || positional[0] != "run" {
-		return cfg, fmt.Errorf("expected subcommand 'run'")
+	if len(positional) == 0 || (positional[0] != "run" && positional[0] != "daemon") {
+		return cfg, fmt.Errorf("expected subcommand 'run' or 'daemon'")
 	}
+	cfg.mode = positional[0]
 	if len(positional) > 2 {
 		return cfg, fmt.Errorf("unexpected arguments: %v", positional[2:])
 	}

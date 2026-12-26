@@ -47,54 +47,42 @@ Run Jeeves headless, from the workspace:
 
 --email and --name are required and come from the command line only.
 --model is the Mac Studio model endpoint. Use the Mac's LAN address
-and open the model port on the Mac only to this box. Jeeves exits
-when the run finishes. There is no daemon and no background process.
+and open the model port on the Mac only to this box. run does one
+job and exits.
 
-Running regularly: systemd timer (recommended)
+Always-on: systemd service (recommended)
 
-A timer invokes the headless CLI on a schedule. Jeeves itself stays
-a one-shot tool. Create /etc/systemd/system/jeeves.service:
+daemon mode stays up and polls raw/ every 30 seconds, ingesting new
+files into wiki/ and committing. No timer, no cron, no inotify, no
+message queue: a Go loop plus this unit. Create
+/etc/systemd/system/jeeves.service:
 
   [Unit]
-  Description=Jeeves one-shot run
+  Description=Jeeves always-on daemon
   After=network-online.target
   Wants=network-online.target
 
   [Service]
-  Type=oneshot
-  ExecStart=/usr/local/bin/jeeves --email you@example.com --name Jeeves --model http://192.168.1.10:11434/v1 run /srv/jeeves
+  Type=simple
+  User=jeeves
+  WorkingDirectory=/srv/jeeves
+  ExecStart=/usr/local/bin/jeeves --email you@example.com --name Jeeves --model http://192.168.1.10:11434/v1 daemon /srv/jeeves
+  Restart=on-failure
+  RestartSec=10
 
-Then create /etc/systemd/system/jeeves.timer:
-
-  [Unit]
-  Description=Run Jeeves every day at 06:00
-
-  [Timer]
-  OnCalendar=*-*-* 06:00:00
-  Persistent=true
-  Unit=jeeves.service
+  [Install]
+  WantedBy=multi-user.target
 
 Enable it:
 
   sudo systemctl daemon-reload
-  sudo systemctl enable --now jeeves.timer
-  sudo systemctl list-timers jeeves.timer
+  sudo systemctl enable --now jeeves.service
+  sudo systemctl status jeeves.service
+  sudo journalctl -u jeeves.service -f
 
-The service is Type=oneshot, so it starts, runs, and exits. It is a
-scheduled invocation, not a persistent daemon. Run it by hand with:
-
-  sudo systemctl start jeeves.service
-
-Cron alternative
-
-  0 6 * * * /usr/local/bin/jeeves --email you@example.com --name Jeeves --model http://192.168.1.10:11434/v1 run /srv/jeeves
-
-Daemon note
-
-Jeeves v1 is not a daemon. A persistent service, with a process that
-stays running and listens for work, is a separate decision for a
-human to make later, not something the code assumes. Until then,
-use the timer or cron above.
+The process runs as the dedicated jeeves user, never as root, and
+restarts on failure. Stop it with sudo systemctl stop jeeves.service.
+Use run for a single manual pass instead of the daemon.
 
 SSH key for a Jeeves instance
 
