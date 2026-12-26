@@ -30,8 +30,11 @@ workspace directory. You have read, write, and shell tools and
 full filesystem access as the dedicated jeeves user.
 
 Do the task you are given, using the tools. If a workspace
-AGENTS.md or AGENTS.txt schema is provided, follow it. When done,
-reply with a short summary and no tool calls."""
+AGENTS.md or AGENTS.txt schema is provided, follow it. If a task
+needs something you cannot do with the tools (for example internet
+access, an API, or credentials you do not have), say so plainly
+and stop. Do not retry the same failing command more than once.
+When done, reply with a short summary and no tool calls."""
 
 TOOLS = [
     {
@@ -278,7 +281,7 @@ def load_schema(workspace):
     return ""
 
 
-def run_agent(client, workspace, prompt, max_turns=10):
+def run_agent(client, workspace, prompt, max_turns=20):
     """Run one agent loop until the model replies without tool calls."""
     system = SYSTEM_PROMPT
     schema = load_schema(workspace)
