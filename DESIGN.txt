@@ -39,11 +39,14 @@ problems are already known and the fixes already exist.
 Principle
 
 The LLM never runs inside the sandbox. The host-side orchestrator talks
-to a local model server (Ollama, llama.cpp, or vLLM). Only tool
-execution (shell, git, python, file edits) runs sandboxed, confined to
-the workspace directory. That halves the attack surface: a
-prompt-injected tool call can only touch one directory, with no network
-and capped resources.
+to a model server over HTTP. The model runs on the user's local Mac
+Studio (Ollama or llama.cpp), not on the Linux box and not in the
+sandbox. Only tool execution (shell, git, python, file edits) runs
+sandboxed, confined to the workspace directory. That halves the attack
+surface: a prompt-injected tool call can only touch one directory, with
+no network and capped resources. The orchestrator itself does need
+network, to reach the Mac Studio model endpoint, which is why --model
+is a flag and not a constant.
 
 Sandbox: kernel only, unprivileged, no daemon, no extra tools
 
@@ -99,8 +102,42 @@ lives in the kernel and cgroup files.
 
 One binary does not mean zero host prerequisites. The binary is
 standalone, but the box still needs: Linux kernel 5.13 or later
-(Landlock), cgroup v2 with delegation, git on the host, and a local
-model server (Ollama, llama.cpp, or vLLM). That is the whole list.
+(Landlock), cgroup v2 with delegation, and git on the host. The
+model server (Ollama or llama.cpp) runs on the local Mac Studio,
+not on this box, and is reached with --model. That is the whole
+list.
+
+Minimum system requirements
+
+The model runs on the local Mac Studio, so the Linux box runs Jeeves
+only. Jeeves itself is nearly free: a static Go binary, tens of
+megabytes of RAM, negligible CPU, under 50 MB of disk plus the
+workspace. The Mac Studio carries the model, RAM, and GPU, and
+Jeeves reaches it over the local network with --model.
+
+Linux box, minimum: 1 GB RAM, 1 vCPU, 1 GB disk, Linux kernel 5.13
+or later, cgroup v2 with delegation, git, unshare. Comfortable:
+2 GB RAM, 2 vCPU, 5 GB disk. A small root VPS is plenty.
+
+Mac Studio: whatever the model needs. A mid-size quantized model
+(7 to 8 billion parameters, Q4) is about 5 GB of RAM for the model
+plus system overhead, on Apple Silicon with Metal acceleration via
+Ollama or llama.cpp. No requirements on the Linux box change with
+the model, because the model is not there.
+
+Shared cPanel hosting (for example the RAM Host shared plans) is
+still not suitable, even with the model on the Mac Studio. No root,
+no kernel or cgroup control, and a jailed shell that may block user
+namespaces. The resource numbers are now fine; the sandbox is not.
+Jeeves needs a root VPS or your own Linux box. Check the VPS tab,
+not the Shared tab.
+
+cgroups on a hosted box: Landlock is the security boundary. cgroups
+are resource guardrails only, to stop one runaway shell eating the
+host. On a root VPS, keep them. On any host where delegation is
+unavailable, skip them gracefully; the sandbox still confines files
+and network. The provider's own limits are not a substitute for
+Landlock, and they are not a reason to drop cgroups where they work.
 
 The directory (LLM wiki, Karpathy pattern)
 
