@@ -29,8 +29,20 @@ class TestParseArgs(unittest.TestCase):
         config = jeeves.parse_args(["run"])
         self.assertEqual(config["endpoint"], jeeves.DEFAULT_ENDPOINT)
         self.assertEqual(config["model"], jeeves.DEFAULT_MODEL)
+        self.assertEqual(config["api_key"], "")
         self.assertEqual(config["mode"], "run")
         self.assertEqual(config["workspace"], ".")
+
+    def test_api_key_both_forms(self):
+        config = jeeves.parse_args(["--api-key", "sk-1", "run"])
+        self.assertEqual(config["api_key"], "sk-1")
+        config = jeeves.parse_args(["--api-key=sk-2", "list"])
+        self.assertEqual(config["api_key"], "sk-2")
+        self.assertEqual(config["mode"], "list")
+
+    def test_list_takes_no_workspace(self):
+        with self.assertRaises(jeeves.UsageError):
+            jeeves.parse_args(["list", "workspace/"])
 
     def test_daemon_endpoint_equals_form(self):
         config = jeeves.parse_args(
@@ -222,6 +234,37 @@ class TestAgentLoop(unittest.TestCase):
                 self.assertIn("ingest note.txt", handle.read())
 
 
+class TestListModels(unittest.TestCase):
+    def test_list_models_and_auth_header(self):
+        seen = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen["authorization"] = self.headers.get("Authorization")
+                body = json.dumps(
+                    {"data": [{"id": "alpha"}, {"id": "beta"}]}
+                ).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+            client = jeeves.ModelClient(endpoint, "local", api_key="sk-test")
+            self.assertEqual(client.list_models(), ["alpha", "beta"])
+            self.assertEqual(seen["authorization"], "Bearer sk-test")
+        finally:
+            server.shutdown()
+
+
 class TestModelErrors(unittest.TestCase):
     def test_http_error_surfaces_server_message(self):
         class Handler(BaseHTTPRequestHandler):
@@ -269,6 +312,7 @@ class TestRunMode(unittest.TestCase):
                 config = {
                     "endpoint": endpoint,
                     "model": "local",
+                    "api_key": "",
                     "mode": "run",
                     "workspace": workspace,
                 }

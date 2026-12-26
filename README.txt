@@ -50,6 +50,11 @@ to ask it for. Use the Mac's LAN address
 and open the model port on the Mac only to this box. run does one
 job and exits.
 
+If the server needs a key, add --api-key <key> to any command; it is
+sent as an Authorization header. To see what the server offers:
+
+  jeeves --endpoint http://192.168.1.10:11434/v1 --api-key <key> list
+
 Always-on: systemd service (recommended)
 
 daemon mode stays up and polls raw/ every 30 seconds, ingesting new
