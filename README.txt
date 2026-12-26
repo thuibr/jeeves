@@ -10,11 +10,14 @@ Studio. The Linux box runs Jeeves only.
 Requirements
 
 Linux box:
-  Kernel 5.13 or later (Landlock)
-  cgroup v2 with delegation
-  unshare (util-linux)
+  A Linux OS and a shell
   512 MB dedicated RAM, 1 vCPU, 1 GB disk, with a minimal OS and
   a swap file. 1 GB RAM is comfortable.
+
+  No sandbox is built in. Jeeves runs with full filesystem access
+  as the dedicated jeeves user, so host it in a VM or a container
+  on a dedicated box, never bare on a shared host with other
+  things you care about.
 
 Mac Studio:
   A model server reachable over the local network, for example

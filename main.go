@@ -1,7 +1,8 @@
 // Command jeeves is the host-side orchestrator: a local-model client plus
-// a sandboxed tool launcher. It is built as a single static binary
-// (CGO_ENABLED=0) for Linux, stdlib only; the sandbox itself lives in
-// the kernel (Landlock, namespaces) and cgroups v2, not in this process.
+// a tool launcher. It is built as a single static binary
+// (CGO_ENABLED=0) for Linux, stdlib only. There is no sandbox in v1:
+// tools run with full filesystem access as the dedicated jeeves user,
+// and isolation is the user's responsibility via a VM or container.
 //
 // Usage:
 //

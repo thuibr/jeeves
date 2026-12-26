@@ -20,9 +20,9 @@ A CLI over a service. No clever abstractions, no magic.
 Worse-is-better: prefer the rough, practical, hackable version that
 works over the elegant version that does not exist yet.
 
-Boring technology: Go stdlib, the Linux kernel, unshare,
-Landlock, cgroups v2, an existing local model server. No new
-frameworks, no new languages, no novel architecture for its own sake.
+Boring technology: Go stdlib, the Linux kernel, and an existing
+local model server. No new frameworks, no new languages, no novel
+architecture for its own sake.
 
 Additions, one at a time
 
@@ -33,11 +33,12 @@ it, then move on. Delete before adding whenever possible.
 
 Explicitly not in v1, do not add without agreement and a proven need:
 
-bubblewrap, seccomp, busybox, python inside the sandbox, a custom
-rootfs, a config file, a state database, a .jeeves
-directory, a mail server, Forgejo or any git hosting, Docker or
-Podman, cloud LLMs, telemetry, accounts, macOS support, internet
-access inside the sandbox.
+A sandbox of any kind (Landlock, unshare, cgroups, seccomp,
+bubblewrap), busybox, python, a custom rootfs, a config file, a
+state database, a .jeeves directory, a mail server, Forgejo or
+any git hosting, Docker or Podman, cloud LLMs, telemetry,
+accounts, macOS support, internet access beyond the model
+endpoint.
 
 Hard rules
 
@@ -45,8 +46,8 @@ Hard rules
    seems to need one, stop and ask.
 
 2. Single static binary. Build with CGO_ENABLED=0. Host prerequisites
-   stay minimal: Linux kernel 5.13 or later, cgroup v2 with
-   delegation. Nothing else. The model server runs on the Mac Studio.
+   stay minimal: a Linux OS and a shell. Nothing else. The model
+   server runs on the Mac Studio.
 
 3. Headless, always-on via systemd. Two modes: run does one job
    and exits. daemon stays up, polls raw/ every 30 seconds, ingests,
@@ -60,9 +61,11 @@ Hard rules
    History lives in wiki/log.txt. The Jeeves project repo on GitHub
    is code versioning only and is separate from the workspace.
 
-5. Sandbox is kernel only: unshare plus Landlock plus cgroups v2.
-   No network inside the sandbox. Writes stay inside the workspace.
-   The LLM never runs inside the sandbox; only tool execution does.
+5. No sandbox in v1. Tools run with full filesystem access as the
+   dedicated jeeves user. Isolation is the user's responsibility:
+   host Jeeves in a VM or a container on a dedicated box, never
+   bare on a shared host. Do not reintroduce Landlock, unshare,
+   cgroups, or seccomp without agreement and a proven need.
 
 6. Plain text only. Files are .txt, not .md. No markdown anywhere:
    no headings, no tables, no bold, no code fences. This includes
@@ -95,13 +98,10 @@ with ./test-integration.sh. They use a fake model server (Go
 httptest, canned responses). Never require a real LLM in CI.
 
 Integration tests skip gracefully, never fail, when a prerequisite
-is missing: no unshare, kernel below 5.13, or cgroup delegation
-unavailable. A skip must say why. Never fake a pass.
+is missing. A skip must say why. Never fake a pass.
 
-Every new tool, sandbox change, or agent behavior needs a test in
-the same change: unit test for logic, integration test for sandbox
-escape attempts (write outside the workspace, network access,
-reading outside files).
+Every new tool or agent behavior needs a test in the same change:
+unit test for logic, integration test for the behavior end to end.
 
 Workflow
 
