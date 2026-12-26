@@ -15,7 +15,12 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -coverprofile=coverage.out ./...
+      - name: coverage gate (minimum 80 percent)
+        run: |
+          go tool cover -func=coverage.out | awk '
+            /^total:/ { gsub(/%/, "", $3); if ($3 < 80) { print "coverage " $3 " percent is below the 80 percent minimum"; exit 1 } print "total coverage: " $3 " percent"; found=1 }
+            END { if (!found) { print "no total coverage line found"; exit 1 } }'
 
   integration:
     runs-on: ubuntu-latest
