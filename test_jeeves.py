@@ -3,6 +3,7 @@ import os
 import tempfile
 from unittest import mock
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -344,6 +345,17 @@ class TestThinkingSpinner(unittest.TestCase):
     def test_spinner_is_quiet_when_not_a_tty(self):
         with jeeves.thinking_spinner():
             pass
+
+    def test_spinner_animates_on_a_tty(self):
+        class FakeTTY(io.StringIO):
+            def isatty(self):
+                return True
+
+        fake = FakeTTY()
+        with mock.patch("sys.stderr", fake):
+            with jeeves.thinking_spinner():
+                time.sleep(0.25)
+        self.assertIn("thinking", fake.getvalue())
 
 
 class TestColor(unittest.TestCase):
