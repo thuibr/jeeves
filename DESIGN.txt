@@ -202,6 +202,26 @@ agent needs real scripting or data processing.
 SSH push to a bare repo, then Forgejo, then email: each after local
 commits are proven.
 
+Testing: unit always, integration on Linux only
+
+Unit tests run everywhere with go test ./... and cover CLI parsing
+and path checks. Integration tests sit behind the integration build
+tag and run only on Linux, where unshare, Landlock, and cgroups v2
+exist. They use a fake model server (Go httptest, canned responses)
+so CI never needs a real LLM. Tests skip gracefully, never fail,
+when a prerequisite is missing: no unshare, kernel below 5.13, or
+cgroup delegation unavailable. That keeps CI green on runners that
+cannot do everything, and honest about what was not tested.
+
+CI: GitHub Actions on ubuntu-latest, two jobs. Unit: go vet plus
+go test. Integration: go test -tags=integration. Only boring
+actions: checkout and setup-go. No third-party test frameworks.
+
+Local: ./test-integration.sh runs the same integration suite. On
+macOS it prints a skip message; run it inside a Linux VM or on a
+Linux box. Real-model tests, if ever added, stay behind an env var
+and are never required for CI.
+
 MVP order
 
 1. Orchestrator (Go, stdlib only): local model client plus tool
