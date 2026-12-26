@@ -1,0 +1,212 @@
+Jeeves - design notes
+
+One agent. One directory. Self-hosted. Linux only. No sign-ups.
+
+Design philosophy: one sharp tool, added slowly
+
+Most agents are kitchen sinks: every tool, every integration, every
+framework, before anything works. Jeeves does the opposite, the way
+Go did: a small, stable core, stdlib first, and additions made slowly,
+one at a time, only when a concrete need is proven.
+
+One job: maintain a plain-text LLM wiki in one directory. Ingest raw
+sources, compound knowledge into wiki/, answer from wiki/, commit
+every change. Anything that is not that job is out of scope until the
+core works end to end.
+
+Rules for additions: a concrete need, not a maybe. One thing at a
+time. Agree on it first, build it, test it, then move on. Delete
+before adding whenever possible. If a feature needs a new dependency,
+a new service, or a new config file, it waits.
+
+Three more rules, in plain language:
+
+Grug-brained: keep it concrete and obvious. Plain text files over
+a database. A CLI over a service. No clever abstractions, no magic.
+If it needs explaining, it is probably too clever.
+
+Worse-is-better: prefer the rough, practical, hackable version that
+works over the elegant version that does not exist yet. Ship the
+simple thing, then improve it in the open. Rough edges are fine;
+deadlock is not.
+
+Boring technology: use what is already proven and understood. Go
+stdlib, git, the Linux kernel, unshare, Landlock, cgroups v2, a
+local model server. No new frameworks, no new languages, no novel
+architecture for its own sake. Boring is a feature: it means the
+problems are already known and the fixes already exist.
+
+Principle
+
+The LLM never runs inside the sandbox. The host-side orchestrator talks
+to a local model server (Ollama, llama.cpp, or vLLM). Only tool
+execution (shell, git, python, file edits) runs sandboxed, confined to
+the workspace directory. That halves the attack surface: a
+prompt-injected tool call can only touch one directory, with no network
+and capped resources.
+
+Sandbox: kernel only, unprivileged, no daemon, no extra tools
+
+Filesystem: Landlock (kernel LSM, unprivileged since kernel 5.13).
+Hard deny outside the workspace, read-only system dirs.
+
+Namespaces: unshare (user, mount, pid, net), invoked directly by the
+orchestrator. Private mount table, private PID space, no network.
+No bubblewrap, no seccomp, no container runtime.
+
+Resources: cgroups v2, delegated directly, no systemd needed.
+memory.max, cpu.max, pids.max, io.max.
+
+No custom rootfs. The sandbox uses the host /bin/sh and host git,
+read-only, bind-mounted by unshare. No busybox, no python in the
+sandbox for v1: the tool set is read, write, shell, and git only.
+
+Why not the alternatives:
+
+chroot: a 1990s hint, not a boundary. Needs root, leaks via /proc,
+setuid binaries, and chroot(2) itself. Usable only as a cosmetic layer
+under namespaces. Do not rely on it.
+
+Docker bind-mount: the bind mount is the escape hatch. Rootful daemon,
+large attack surface, and a careless -v /:/host ends the game. Rootless
+Podman is acceptable if you must containerize, but it is a second
+system to patch for what Landlock does natively.
+
+Cosmopolitan libc: great for shipping one portable binary for the
+orchestrator (Go, Rust, or Zig also fine). Not a sandbox: it provides
+no confinement, and you still need git, python, and shell inside. Use
+it for the host binary, not the security model. Unnecessary here:
+Linux-only plus a static Go binary already covers it.
+
+Busybox: useful inside the sandbox as the minimal userspace (sh, grep,
+sed, awk, find). A convenience, not a security boundary.
+
+Fewest dependencies is the rule. Everything below is kernel or
+stdlib: Landlock, namespaces, cgroups v2, Go net/http, and git.
+Add a component only when a concrete need appears.
+
+Orchestrator language: Go, single static binary
+
+Distribution is a hard requirement: one drop-in binary, no runtime to
+install, no venv. CGO_ENABLED=0 go build gives a static binary that
+runs on any Linux with the right kernel. Python was rejected for
+packaging, not function. PyInstaller and Nuitka produce fat, slow,
+extract-to-tempdir blobs, not a real drop-in binary.
+
+The orchestrator itself is mostly an HTTP client (local model server)
+plus a subprocess launcher (unshare, git). The sandbox hardening
+lives in the kernel and cgroup files.
+
+One binary does not mean zero host prerequisites. The binary is
+standalone, but the box still needs: Linux kernel 5.13 or later
+(Landlock), cgroup v2 with delegation, git on the host, and a local
+model server (Ollama, llama.cpp, or vLLM). That is the whole list.
+
+The directory (LLM wiki, Karpathy pattern)
+
+  workspace/
+    raw/          immutable source material, agent may read, never edit
+    wiki/         agent-maintained plain text pages, index.txt, log.txt
+    .git/         the workspace IS a repo
+
+No .jeeves directory, no config file, no state database. Settings
+come from CLI flags only (--email, --name, --model). History lives
+in git and log.txt.
+
+Plain .txt files, not markdown, so everything reads cleanly in a git
+UI and diffs well. The agent ingests sources into raw/, writes and
+compounds knowledge into wiki/, answers queries from wiki/ first, and
+logs every change in log.txt. Every agent action ends in a commit.
+Human edits raw/ and curates. The agent owns wiki/.
+
+Git and email (self-hosted, no sign-ups)
+
+Commit identity comes from a CLI flag, not config files or global git
+config:
+
+  jeeves --email you@example.com --name Jeeves run
+
+The orchestrator passes it per-invocation only:
+git -c user.name="..." -c user.email="..." commit, plus
+GIT_AUTHOR_EMAIL and GIT_COMMITTER_EMAIL in the sandbox env
+allowlist. No ~/.gitconfig, no stored credentials. --email is
+required. There is no default and no fallback lookup.
+
+Local: every workspace is a git repo. Agent commits as
+Jeeves <you@example.com>, signed if a key is configured.
+
+Remote (optional, later): a bare repo over SSH. No Forgejo, no
+GitHub, no GitLab account required. Local git is enough for v1.
+
+Agent email is just the commit author identity above. No mail
+server for v1. Inbound and outbound mail, if wanted later, is a
+separate concern and no internet SMTP.
+
+Non-goals (v1)
+
+No daemon, but headless is fine. Headless means no interactive UI:
+the CLI takes flags, reads stdin if needed, writes to stdout, and
+exits. That is exactly what a CLI is, and it is scriptable by cron or
+a shell pipeline. A daemon means a persistent background process
+listening for work. V1 needs no listener: each invocation does one
+job and exits. The model server (Ollama, llama.cpp, vLLM) is a
+separate process the user runs themselves. If always-on ingestion
+is ever needed, use an external scheduler (cron or a systemd timer)
+to invoke the CLI, not a built-in daemon.
+
+No macOS. Landlock, cgroups v2, and bubblewrap are Linux-only. There
+is no equivalent sandbox on macOS (Seatbelt and sandbox-exec are not
+a substitute, and Apple does not expose cgroups). The Go binary
+cross-compiles to darwin, but the agent would be unconfined there.
+Develop on macOS via a Linux VM (for example Lima or OrbStack)
+running the real sandbox, or build on a Linux box.
+
+No cloud LLM, no telemetry, no accounts.
+No multi-tenant. One user, one box, one directory.
+No internet in the sandbox. Egress, if ever, is an explicit allowlist
+proxy on the host, never from inside.
+
+V1 MVP: bare minimum that works
+
+1. Go binary, stdlib only. CLI flags only: --email, --name, --model.
+2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
+3. Four tools: read, write, shell, git. Write checks the path stays
+   inside the workspace. Shell runs under unshare plus Landlock plus
+   cgroups v2, no network.
+4. Wiki conventions: raw/, wiki/, index.txt, log.txt. Every agent
+   action ends in a git commit with identity from --email and --name.
+5. Local git only. Nothing else.
+
+Additions, one at a time, only after we agree and test
+
+Do not add these until v1 works end to end:
+
+bubblewrap: a launcher that sets up namespaces, bind mounts, and
+seccomp for you (Flatpak uses it). Skipped: unshare plus Landlock
+covers the same ground with one less binary to trust. Revisit only
+if the unshare setup gets messy.
+
+seccomp: a kernel filter that allows only a whitelist of syscalls.
+Skipped: Landlock plus namespaces plus cgroups already confine files,
+network, and resources. A syscall whitelist needs auditing and can
+break tools. Revisit only once the tool set is stable.
+
+busybox: one static binary bundling many Unix utilities (sh, ls,
+grep, sed). Skipped: a normal Linux host already has /bin/sh,
+coreutils, grep, and git. Revisit only if the target host lacks them.
+
+python in the sandbox: a general-purpose interpreter with a large
+surface. Skipped: shell covers v1 file work. Revisit only when the
+agent needs real scripting or data processing.
+
+SSH push to a bare repo, then Forgejo, then email: each after local
+commits are proven.
+
+MVP order
+
+1. Orchestrator (Go, stdlib only): local model client plus tool
+   loop (read, write, shell). CLI flags only, no config files.
+2. Sandbox runner: unshare plus Landlock plus cgroups v2.
+3. Wiki conventions: raw/, wiki/, index.txt, log.txt,
+   commit-per-action.
+4. Git: local repo only. SSH push to a bare repo, later.
