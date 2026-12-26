@@ -167,10 +167,10 @@ on purpose, Restart=on-failure, and
 journald is the log. A systemd timer is not used: always-on means
 the process is up, not scheduled.
 
-No macOS. Jeeves targets Linux. The Python script runs anywhere,
-but the model server and the shell tools are set up for
-Linux. Develop on macOS via a Linux VM (for example Lima or
-OrbStack), or build on a Linux box.
+Untested on macOS and Windows, but presumed to work if a system
+python3 is installed. Jeeves is developed and tested on Linux.
+Develop on macOS via a Linux VM (for example Lima or OrbStack),
+or on a Linux box.
 
 No cloud LLM, no telemetry, no accounts.
 No multi-tenant. One user, one box, one directory.
@@ -222,7 +222,7 @@ boring actions: clone and setup-python. No third-party test
 frameworks; coverage is a CI-only tool, never a runtime dependency.
 
 Local: ./test-integration.sh runs the same integration suite. On
-macOS it prints a skip message; run it inside a Linux VM or on a
+macOS or Windows it prints a skip message; run it inside a Linux VM or on a
 Linux box. Real-model tests, if ever added, stay behind an env var
 and are never required for CI.
 

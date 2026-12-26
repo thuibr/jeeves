@@ -63,8 +63,10 @@ A sandbox of any kind (Landlock, unshare, cgroups, seccomp,
 bubblewrap), busybox, python, a custom rootfs, a config file, a
 state database, a .jeeves directory, a mail server, Forgejo or
 any git hosting, Docker or Podman, cloud LLMs, telemetry,
-accounts, macOS support, internet access beyond the model
-endpoint.
+accounts, internet access beyond the model endpoint, and
+macOS or Windows support. macOS and Windows are untested but
+presumed to work with a system python3; do not add
+platform-specific code without agreement.
 
 Hard rules
 
