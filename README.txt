@@ -1,15 +1,19 @@
 Jeeves
 
-One agent. One directory. Self-hosted. Linux only. No sign-ups.
+One agent. One directory. Self-hosted. No sign-ups. Developed and
+tested on Linux; untested on macOS and Windows, but presumed to
+work if a system python3 is installed.
 
-Jeeves maintains a plain-text LLM wiki in one directory. It ingests
-raw/ sources, compounds knowledge into wiki/, answers from wiki/,
-and commits every change. The model runs on the user's local Mac
-Studio. The Linux box runs Jeeves only.
+Jeeves is a general-purpose agent with read, write, and shell
+tools. Its default job is a plain-text wiki: it ingests raw/
+sources, compounds knowledge into wiki/, answers from wiki/, and
+logs every change. Given a task, it does the task instead. The
+model runs on the user's local Mac Studio. The Linux box runs
+Jeeves only.
 
 Requirements
 
-Linux box:
+Linux box (or any box with python3):
   A Linux OS, a shell, and Python 3
   512 MB dedicated RAM, 1 vCPU, 1 GB disk, with a minimal OS and
   a swap file. 1 GB RAM is comfortable.
