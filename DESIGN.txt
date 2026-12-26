@@ -9,10 +9,11 @@ framework, before anything works. Jeeves does the opposite, the way
 Go did: a small, stable core, stdlib first, and additions made slowly,
 one at a time, only when a concrete need is proven.
 
-One job: maintain a plain-text LLM wiki in one directory. Ingest raw
-sources, compound knowledge into wiki/, answer from wiki/, commit
-every change. Anything that is not that job is out of scope until the
-core works end to end.
+A general-purpose agent in one directory. The default job is a
+plain-text wiki: ingest raw sources, compound knowledge into
+wiki/, answer from wiki/, log every change. Given a task, Jeeves
+does the task instead. The core is hackable, not extensible: one
+readable Python file, small functions, no plugin system.
 
 Rules for additions: a concrete need, not a maybe. One thing at a
 time. Agree on it first, build it, test it, then move on. Delete
@@ -61,9 +62,10 @@ model runs on the user's local Mac Studio (Ollama or llama.cpp), not
 on the Linux box. Tool execution (shell and file edits) runs with
 full filesystem access, as the dedicated jeeves user. There is no
 sandbox in v1: no Landlock, no unshare, no cgroups, no seccomp, no
-bubblewrap. Isolation is the user's responsibility: host Jeeves in
-a VM or a container on a dedicated box, not bare on a shared host
-with other things you care about. The orchestrator itself does need
+bubblewrap. The security boundary is the jeeves user itself,
+created without sudo and never as root. Host Jeeves on a dedicated
+box, not bare on a shared host with other things you care about.
+The orchestrator itself does need
 network, to reach the Mac Studio model endpoint, which is why
 --endpoint and --model are flags, not constants.
 
@@ -128,6 +130,7 @@ The directory (LLM wiki, Karpathy pattern)
   workspace/
     raw/          immutable source material, agent may read, never edit
     wiki/         agent-maintained plain text pages, index.txt, log.txt
+    AGENTS.md     optional schema, appended to the system prompt
 
 The workspace is a plain folder, not a git repo. No git, no
 commits, no --email flag, no identity to configure. History lives
@@ -159,7 +162,8 @@ seconds (boring polling, no inotify, no event bus), ingests new
 files into wiki/, and logs every change. No daemon framework, no IPC server,
 no message queue: a Python loop plus a systemd unit. The model server
 (Ollama, llama.cpp) is a separate process on the Mac Studio. The
-unit runs as the dedicated jeeves user, Restart=on-failure, and
+unit runs as the dedicated jeeves user, who has no sudo access
+on purpose, Restart=on-failure, and
 journald is the log. A systemd timer is not used: always-on means
 the process is up, not scheduled.
 

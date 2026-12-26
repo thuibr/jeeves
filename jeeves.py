@@ -26,16 +26,18 @@ USAGE = (
     "[--api-key <key>] run|daemon [workspace-dir] | list"
 )
 
-SYSTEM_PROMPT = """You maintain a plain-text wiki. The workspace has
-raw/ with immutable source material you may read but never edit, and
-wiki/ with plain .txt pages you own, plus index.txt and log.txt.
+SYSTEM_PROMPT = """You are a general-purpose agent working in one
+workspace directory. You have read, write, and shell tools and
+full filesystem access as the dedicated jeeves user.
 
-Ingest every new file in raw/: read it, write a plain-text page in
-wiki/ that captures what it says, add it to wiki/index.txt, and log
-the change in wiki/log.txt. Use plain text only: no markdown, no
-headings, no bold, no code fences. Keep pages short and factual.
-Use the read, write, and shell tools. When done, reply with a
-short summary and no tool calls."""
+The default job is a plain-text wiki: raw/ holds immutable source
+material you may read but never edit, wiki/ holds plain .txt pages
+you own, plus index.txt and log.txt. Ingest new raw/ files into
+wiki/, use plain text only (no markdown, no headings, no bold, no
+code fences), and log every change in wiki/log.txt. When given a
+specific task, do that task instead, using the same plain-text
+rules and logging what you changed. When done, reply with a short
+summary and no tool calls."""
 
 TOOLS = [
     {
@@ -89,8 +91,10 @@ def parse_args(argv):
 
     Accepts --endpoint, --model, and --api-key in both
     "--flag value" and "--flag=value" forms, followed by a run,
-    daemon, or list subcommand and, for run and daemon, an optional
-    workspace directory (default ".").
+    daemon, or list subcommand. run takes an optional workspace
+    directory (default ".") and an optional task, as remaining
+    words. daemon takes an optional workspace directory. list
+    takes neither.
     """
     config = {
         "endpoint": DEFAULT_ENDPOINT,
@@ -98,6 +102,7 @@ def parse_args(argv):
         "api_key": "",
         "mode": None,
         "workspace": ".",
+        "task": "",
     }
     i = 0
     while i < len(argv):
@@ -143,6 +148,10 @@ def parse_args(argv):
             raise UsageError("unexpected argument: " + arg)
         if config["workspace"] == ".":
             config["workspace"] = arg
+            i += 1
+            continue
+        if config["mode"] == "run":
+            config["task"] = (config["task"] + " " + arg).strip()
             i += 1
             continue
         raise UsageError("unexpected argument: " + arg)
@@ -261,10 +270,28 @@ def execute_tool(name, arguments, workspace):
     return "unknown tool: %s" % name
 
 
+def load_schema(workspace):
+    """Return the workspace schema from AGENTS.md, or AGENTS.txt.
+
+    The schema is plain text, editable by hand, and is appended to
+    the system prompt. Missing file means no extra schema.
+    """
+    for name in ("AGENTS.md", "AGENTS.txt"):
+        path = os.path.join(workspace, name)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as handle:
+                return handle.read()
+    return ""
+
+
 def run_agent(client, workspace, prompt, max_turns=10):
     """Run one agent loop until the model replies without tool calls."""
+    system = SYSTEM_PROMPT
+    schema = load_schema(workspace)
+    if schema:
+        system += "\n\nWorkspace schema (from AGENTS.md):\n" + schema
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system},
         {"role": "user", "content": prompt},
     ]
     for _ in range(max_turns):
@@ -356,7 +383,13 @@ def make_client(config):
 
 
 def run_mode(config):
-    print(ingest(config["workspace"], make_client(config)))
+    client = make_client(config)
+    if config["task"]:
+        summary = run_agent(client, config["workspace"], config["task"])
+        append_log(config["workspace"], "task: %s" % summary)
+        print(summary)
+        return 0
+    print(ingest(config["workspace"], client))
     return 0
 
 

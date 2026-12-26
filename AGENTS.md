@@ -7,10 +7,35 @@ stop and ask before changing either.
 What Jeeves is
 
 One agent. One directory. Self-hosted. Linux only. No sign-ups.
-One sharp tool: maintain a plain-text LLM wiki in one directory.
-Ingest raw/ sources, compound knowledge into wiki/, answer from
-wiki/, log every change. Anything that is not that job is out of
-scope until the core works end to end.
+A general-purpose agent with read, write, and shell tools. The
+default job is a plain-text wiki: ingest raw/ sources, compound
+knowledge into wiki/, answer from wiki/, log every change. Given
+a task, Jeeves does the task instead. The core is hackable, not
+extensible: one readable Python file, small functions, no plugin
+system, no framework.
+
+Wiki schema (Jeeves loads this file at runtime)
+
+When a workspace contains AGENTS.md (or AGENTS.txt), Jeeves
+appends it to the system prompt. It is the schema for the wiki,
+written in plain text and editable by hand.
+
+  workspace/
+    raw/          immutable source material: read, never edit
+    wiki/         agent-owned plain .txt pages, index.txt, log.txt
+    AGENTS.md     this schema, if present
+
+Rules for the wiki:
+
+1. raw/ is immutable. The agent reads it, never edits it.
+2. wiki/ is the agent's own, plain text only: no markdown, no
+   headings, no bold, no code fences. Pages are short and factual.
+3. Ingest every new raw/ file: read it, write a wiki page, add
+   it to wiki/index.txt, log the change in wiki/log.txt.
+4. Every agent action ends in a log entry in wiki/log.txt.
+5. Learning happens only through the wiki. No hidden memory, no
+   vector database, no skills, no plugins. A human can read,
+   edit, or delete any learned fact.
 
 Design philosophy
 
@@ -62,11 +87,13 @@ Hard rules
    History lives in wiki/log.txt. The Jeeves project repo on GitHub
    is code versioning only and is separate from the workspace.
 
-5. No sandbox in v1. Tools run with full filesystem access as the
-   dedicated jeeves user. Isolation is the user's responsibility:
-   host Jeeves in a VM or a container on a dedicated box, never
-   bare on a shared host. Do not reintroduce Landlock, unshare,
-   cgroups, or seccomp without agreement and a proven need.
+5. No sandbox in v1. The security boundary is the dedicated
+   jeeves user, created without sudo and never as root. Tools run
+   with the filesystem access that user has, nothing more. The
+   user must not be in the sudo group and must have no sudoers
+   entry. Host Jeeves on a dedicated box, never bare on a shared
+   host. Do not reintroduce Landlock, unshare, cgroups, or seccomp
+   without agreement and a proven need.
 
 6. Plain text only. Files are .txt, not .md. No markdown anywhere:
    no headings, no tables, no bold, no code fences. This includes

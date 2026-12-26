@@ -50,8 +50,15 @@ to ask it for. Use the Mac's LAN address
 and open the model port on the Mac only to this box. run does one
 job and exits.
 
-If the server needs a key, add --api-key <key> to any command; it is
-sent as an Authorization header. To see what the server offers:
+With no task, run ingests raw/. With a task, run does the task
+instead, and logs it:
+
+  jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 run /srv/jeeves summarize raw/notes.txt into wiki/notes.txt
+
+If the workspace has an AGENTS.md, Jeeves appends it to the system
+prompt as the wiki schema. If the server needs a key, add
+--api-key <key> to any command; it is sent as an Authorization
+header. To see what the server offers:
 
   jeeves --endpoint http://192.168.1.10:11434/v1 --api-key <key> list
 
@@ -93,7 +100,11 @@ SSH key for a Jeeves instance
 
 Use a dedicated key per instance, per purpose. Never share a private
 key between boxes, and never run Jeeves as root. Create a dedicated
-user first:
+user first, with no sudo access on purpose: the user account is the
+security boundary, so do not add it to the sudo group and do not
+give it a sudoers entry. Check with:
+
+  sudo -l -U jeeves
 
   sudo useradd -m -s /bin/bash jeeves
   sudo -u jeeves ssh-keygen -t ed25519 -f ~/.ssh/id_jeeves -C "jeeves@host"

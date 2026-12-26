@@ -40,6 +40,13 @@ class TestParseArgs(unittest.TestCase):
         self.assertEqual(config["api_key"], "sk-2")
         self.assertEqual(config["mode"], "list")
 
+    def test_run_task_words(self):
+        config = jeeves.parse_args(["run", "ws/", "summarize", "raw/note.txt"])
+        self.assertEqual(config["workspace"], "ws/")
+        self.assertEqual(config["task"], "summarize raw/note.txt")
+        config = jeeves.parse_args(["run"])
+        self.assertEqual(config["task"], "")
+
     def test_list_takes_no_workspace(self):
         with self.assertRaises(jeeves.UsageError):
             jeeves.parse_args(["list", "workspace/"])
@@ -60,7 +67,7 @@ class TestParseArgs(unittest.TestCase):
             ["--endpoint=", "run"],
             ["--model"],
             ["--model=", "run"],
-            ["run", "a", "b"],
+            ["daemon", "a", "b"],
             ["frobnicate"],
             [],
         ]
@@ -234,6 +241,18 @@ class TestAgentLoop(unittest.TestCase):
                 self.assertIn("ingest note.txt", handle.read())
 
 
+class TestLoadSchema(unittest.TestCase):
+    def test_missing_schema(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            self.assertEqual(jeeves.load_schema(workspace), "")
+
+    def test_agents_md_preferred(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            with open(os.path.join(workspace, "AGENTS.md"), "w") as handle:
+                handle.write("schema here")
+            self.assertEqual(jeeves.load_schema(workspace), "schema here")
+
+
 class TestListModels(unittest.TestCase):
     def test_list_models_and_auth_header(self):
         seen = {}
@@ -298,6 +317,30 @@ class TestModelErrors(unittest.TestCase):
 
 
 class TestRunMode(unittest.TestCase):
+    def test_run_mode_task(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            with open(os.path.join(workspace, "AGENTS.md"), "w") as handle:
+                handle.write("keep pages short")
+            fake = FakeModel()
+            server = HTTPServer(("127.0.0.1", 0), fake.handler())
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+                config = {
+                    "endpoint": endpoint,
+                    "model": "local",
+                    "api_key": "",
+                    "mode": "run",
+                    "workspace": workspace,
+                    "task": "write a note",
+                }
+                self.assertEqual(jeeves.run_mode(config), 0)
+            finally:
+                server.shutdown()
+            with open(os.path.join(workspace, "wiki", "log.txt")) as handle:
+                self.assertIn("task:", handle.read())
+
     def test_run_mode_ingests(self):
         with tempfile.TemporaryDirectory() as workspace:
             os.makedirs(os.path.join(workspace, "raw"))
@@ -315,6 +358,7 @@ class TestRunMode(unittest.TestCase):
                     "api_key": "",
                     "mode": "run",
                     "workspace": workspace,
+                    "task": "",
                 }
                 self.assertEqual(jeeves.run_mode(config), 0)
             finally:
