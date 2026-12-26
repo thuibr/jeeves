@@ -10,9 +10,11 @@ The workspace is a plain folder, not a git repo. No --email, no
 identity flags: v1 has no git. The user sets up the job themselves
 in a workspace AGENTS.md, if they want one."""
 
+import contextlib
 import json
 import os
 import subprocess
+import threading
 import sys
 import time
 import urllib.error
@@ -316,6 +318,37 @@ def load_schema(workspace):
     return ""
 
 
+@contextlib.contextmanager
+def thinking_spinner():
+    """Animate a spinner on stderr while the model thinks.
+
+    Terminals only; piped output and tests see nothing.
+    """
+    if not sys.stderr.isatty():
+        yield
+        return
+    stop = threading.Event()
+    frames = "|/-\\"
+
+    def spin():
+        index = 0
+        while not stop.is_set():
+            sys.stderr.write("\rthinking %s" % frames[index % len(frames)])
+            sys.stderr.flush()
+            index += 1
+            stop.wait(0.1)
+        sys.stderr.write("\r" + " " * 12 + "\r")
+        sys.stderr.flush()
+
+    thread = threading.Thread(target=spin, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+
+
 def run_agent(client, workspace, prompt, max_turns=20):
     """Run one agent loop until the model replies without tool calls."""
     system = SYSTEM_PROMPT
@@ -327,7 +360,8 @@ def run_agent(client, workspace, prompt, max_turns=20):
         {"role": "user", "content": prompt},
     ]
     for _ in range(max_turns):
-        message = client.chat(messages, tools=TOOLS)
+        with thinking_spinner():
+            message = client.chat(messages, tools=TOOLS)
         messages.append(message)
         tool_calls = message.get("tool_calls") or []
         if not tool_calls:
