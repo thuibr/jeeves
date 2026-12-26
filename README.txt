@@ -50,10 +50,9 @@ give tasks. Run Jeeves headless:
 
 --endpoint is the Mac Studio model server, --model is the model name
 to ask it for. Use the Mac's LAN address
-and open the model port on the Mac only to this box. run does one
-job and exits.
-
-run needs a task after the workspace. If the workspace has an
+and open the model port on the Mac only to this box. With a task,
+run does it and exits. Without one, run drops into a REPL: type
+a task per line, exit or quit to leave. If the workspace has an
 AGENTS.md, Jeeves appends it to the system prompt as the user
 setup. If the server needs a key, add
 --api-key <key> to any command; it is sent as an Authorization

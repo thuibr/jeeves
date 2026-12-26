@@ -1,6 +1,7 @@
 import json
 import os
 import tempfile
+from unittest import mock
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -69,7 +70,6 @@ class TestParseArgs(unittest.TestCase):
             ["--model"],
             ["--model=", "run"],
             ["daemon", "a", "b"],
-            ["run"],
             ["frobnicate"],
             [],
         ]
@@ -307,6 +307,31 @@ class TestModelErrors(unittest.TestCase):
             self.assertIn("Host is not allowed", str(caught.exception))
         finally:
             server.shutdown()
+
+
+class TestRepl(unittest.TestCase):
+    def test_repl_runs_task_then_exits(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            fake = FakeModel()
+            server = HTTPServer(("127.0.0.1", 0), fake.handler())
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                endpoint = "http://127.0.0.1:%d" % server.server_address[1]
+                config = {
+                    "endpoint": endpoint,
+                    "model": "local",
+                    "api_key": "",
+                    "mode": "run",
+                    "workspace": workspace,
+                    "task": "",
+                }
+                with mock.patch(
+                    "builtins.input", side_effect=["write a note", "exit"]
+                ):
+                    self.assertEqual(jeeves.repl(config), 0)
+            finally:
+                server.shutdown()
 
 
 class TestRunMode(unittest.TestCase):

@@ -74,8 +74,9 @@ Hard rules
    minimal: a Linux OS, a shell, and Python 3. Nothing else. The
    model server runs on the Mac Studio.
 
-3. Headless, always-on via systemd. Two modes: run does one job
-   and exits. daemon stays up, polls the workspace every 30 seconds,
+3. Headless, always-on via systemd. Two modes: run with a task
+   does it and exits; run without one is a REPL, one task per
+   line, exit or quit to leave. daemon stays up, polls the workspace every 30 seconds,
    and runs the watch task from AGENTS.md when files change. No
    daemon framework, no IPC server, no message queue, no in-memory
    state beyond the loop. State lives in the workspace files the

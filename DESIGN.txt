@@ -155,7 +155,8 @@ and no internet SMTP.
 Non-goals (v1)
 
 Always-on daemon, headless, via systemd. Two modes, one binary:
-run does one job and exits. daemon stays up, polls the workspace
+run with a task does it and exits; run without one is a REPL,
+one task per line. daemon stays up, polls the workspace
 every 30 seconds (boring polling, no inotify, no event bus), and
 runs the watch task from AGENTS.md when files change. No daemon framework, no IPC server,
 no message queue: a Python loop plus a systemd unit. The model server

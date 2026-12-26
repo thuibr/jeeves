@@ -151,8 +151,6 @@ def parse_args(argv):
         raise UsageError("unexpected argument: " + arg)
     if config["mode"] is None:
         raise UsageError("missing subcommand: run, daemon, or list")
-    if config["mode"] == "run" and not config["task"]:
-        raise UsageError("run needs a task after the workspace")
     return config
 
 
@@ -350,9 +348,31 @@ def make_client(config):
     )
 
 
+def repl(config):
+    """Interactive prompt: one task per line until exit, quit, or EOF."""
+    client = make_client(config)
+    while True:
+        try:
+            line = input("jeeves> ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        task = line.strip()
+        if not task or task.lower() in ("exit", "quit"):
+            if task:
+                return 0
+            continue
+        try:
+            print(run_agent(client, config["workspace"], task))
+        except RuntimeError as exc:
+            print("jeeves: %s" % exc, file=sys.stderr)
+
+
 def run_mode(config):
-    print(run_agent(make_client(config), config["workspace"], config["task"]))
-    return 0
+    if config["task"]:
+        print(run_agent(make_client(config), config["workspace"], config["task"]))
+        return 0
+    return repl(config)
 
 
 def list_mode(config):
