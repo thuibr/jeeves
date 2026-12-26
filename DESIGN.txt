@@ -136,7 +136,7 @@ project itself still lives in a git repo on GitHub; that is code
 versioning, not workspace versioning, and the two are separate.
 
 No .jeeves directory, no config file, no state database. Settings
-come from CLI flags only (--endpoint, --model). Plain .txt files, not markdown,
+come from CLI flags only (--endpoint, --model, --api-key). Plain .txt files, not markdown,
 so everything reads cleanly in a terminal and diffs well. The agent
 ingests sources into raw/, writes and compounds knowledge into
 wiki/, answers queries from wiki/ first, and logs every change in
@@ -175,7 +175,7 @@ beyond the model endpoint on the local network.
 
 V1 MVP: bare minimum that works
 
-1. Python script, standard library only. CLI flags only: --endpoint, --model.
+1. Python script, standard library only. CLI flags only: --endpoint, --model, --api-key.
 2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
 3. Three tools: read, write, shell, with full filesystem access.
    Isolation is the user's responsibility, via a VM or container.

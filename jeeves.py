@@ -23,7 +23,7 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "local"
 USAGE = (
     "usage: jeeves.py [--endpoint <url>] [--model <name>] "
-    "run|daemon [workspace-dir]"
+    "[--api-key <key>] run|daemon [workspace-dir] | list"
 )
 
 SYSTEM_PROMPT = """You maintain a plain-text wiki. The workspace has
@@ -87,23 +87,29 @@ class UsageError(ValueError):
 def parse_args(argv):
     """Parse argv into a config dict, or raise UsageError.
 
-    Accepts --endpoint and --model in both "--flag value" and
-    "--flag=value" forms, followed by a run or daemon subcommand
-    and an optional workspace directory (default ".").
+    Accepts --endpoint, --model, and --api-key in both
+    "--flag value" and "--flag=value" forms, followed by a run,
+    daemon, or list subcommand and, for run and daemon, an optional
+    workspace directory (default ".").
     """
     config = {
         "endpoint": DEFAULT_ENDPOINT,
         "model": DEFAULT_MODEL,
+        "api_key": "",
         "mode": None,
         "workspace": ".",
     }
     i = 0
     while i < len(argv):
         arg = argv[i]
-        if arg in ("--endpoint", "--model"):
+        if arg in ("--endpoint", "--model", "--api-key"):
             if i + 1 >= len(argv):
                 raise UsageError(arg + " needs a value")
-            key = "endpoint" if arg == "--endpoint" else "model"
+            key = {
+                "--endpoint": "endpoint",
+                "--model": "model",
+                "--api-key": "api_key",
+            }[arg]
             config[key] = argv[i + 1]
             i += 2
             continue
@@ -121,39 +127,87 @@ def parse_args(argv):
             config["model"] = value
             i += 1
             continue
+        if arg.startswith("--api-key="):
+            config["api_key"] = arg[len("--api-key="):]
+            i += 1
+            continue
         if arg.startswith("--"):
             raise UsageError("unknown flag: " + arg)
         if config["mode"] is None:
-            if arg not in ("run", "daemon"):
+            if arg not in ("run", "daemon", "list"):
                 raise UsageError("unknown subcommand: " + arg)
             config["mode"] = arg
             i += 1
             continue
+        if config["mode"] == "list":
+            raise UsageError("unexpected argument: " + arg)
         if config["workspace"] == ".":
             config["workspace"] = arg
             i += 1
             continue
         raise UsageError("unexpected argument: " + arg)
     if config["mode"] is None:
-        raise UsageError("missing subcommand: run or daemon")
+        raise UsageError("missing subcommand: run, daemon, or list")
     return config
+
+
+def api_base(endpoint):
+    """Turn a model endpoint into a /v1 API base URL."""
+    endpoint = endpoint.rstrip("/")
+    if endpoint.endswith("/v1"):
+        return endpoint
+    return endpoint + "/v1"
 
 
 def chat_url(endpoint):
     """Turn a model endpoint into a chat completions URL."""
-    endpoint = endpoint.rstrip("/")
-    if endpoint.endswith("/v1"):
-        return endpoint + "/chat/completions"
-    return endpoint + "/v1/chat/completions"
+    return api_base(endpoint) + "/chat/completions"
+
+
+def models_url(endpoint):
+    """Turn a model endpoint into a models list URL."""
+    return api_base(endpoint) + "/models"
 
 
 class ModelClient:
     """OpenAI-compatible chat completions client, stdlib only."""
 
-    def __init__(self, endpoint, model, timeout=120):
+    def __init__(self, endpoint, model, api_key="", timeout=120):
         self.url = chat_url(endpoint)
+        self.models_url = models_url(endpoint)
         self.model = model
+        self.api_key = api_key
         self.timeout = timeout
+
+    def _headers(self):
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = "Bearer " + self.api_key
+        return headers
+
+    def _open(self, request):
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read().decode("utf-8").strip()
+            except Exception:
+                detail = ""
+            raise RuntimeError(
+                "model request failed: HTTP %s%s"
+                % (exc.code, (" - " + detail) if detail else "")
+            )
+        except (urllib.error.URLError, OSError) as exc:
+            raise RuntimeError("model request failed: %s" % exc)
+
+    def list_models(self):
+        """Return the model ids the server advertises, in order."""
+        request = urllib.request.Request(
+            self.models_url, headers=self._headers(), method="GET"
+        )
+        payload = self._open(request)
+        return [entry.get("id", "") for entry in payload.get("data") or []]
 
     def chat(self, messages, tools=None):
         body = {
@@ -167,23 +221,10 @@ class ModelClient:
         request = urllib.request.Request(
             self.url,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=self._headers(),
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            try:
-                detail = exc.read().decode("utf-8").strip()
-            except Exception:
-                detail = ""
-            raise RuntimeError(
-                "model request failed: HTTP %s%s"
-                % (exc.code, (" - " + detail) if detail else "")
-            )
-        except (urllib.error.URLError, OSError) as exc:
-            raise RuntimeError("model request failed: %s" % exc)
+        payload = self._open(request)
         choices = payload.get("choices") or []
         if not choices:
             raise RuntimeError("model returned no choices")
@@ -308,14 +349,25 @@ def ingest(workspace, client):
     return summary
 
 
+def make_client(config):
+    return ModelClient(
+        config["endpoint"], config["model"], api_key=config["api_key"]
+    )
+
+
 def run_mode(config):
-    client = ModelClient(config["endpoint"], config["model"])
-    print(ingest(config["workspace"], client))
+    print(ingest(config["workspace"], make_client(config)))
+    return 0
+
+
+def list_mode(config):
+    for model_id in make_client(config).list_models():
+        print(model_id)
     return 0
 
 
 def daemon_mode(config, interval=30):
-    client = ModelClient(config["endpoint"], config["model"])
+    client = make_client(config)
     seen = raw_snapshot(config["workspace"])
     while True:
         time.sleep(interval)
@@ -344,6 +396,8 @@ def run_main(argv):
         if config["mode"] == "daemon":
             daemon_mode(config)
             return 0
+        if config["mode"] == "list":
+            return list_mode(config)
         return run_mode(config)
     except RuntimeError as exc:
         print("jeeves: %s" % exc, file=sys.stderr)
