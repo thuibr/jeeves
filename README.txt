@@ -96,6 +96,51 @@ stays running and listens for work, is a separate decision for a
 human to make later, not something the code assumes. Until then,
 use the timer or cron above.
 
+SSH key for a Jeeves instance
+
+Use a dedicated key per instance, per purpose. Never share a private
+key between boxes, and never run Jeeves as root. Create a dedicated
+user first:
+
+  sudo useradd -m -s /bin/bash jeeves
+  sudo -u jeeves ssh-keygen -t ed25519 -f ~/.ssh/id_jeeves -C "jeeves@host"
+
+Permissions, always:
+
+  chmod 700 ~/.ssh
+  chmod 600 ~/.ssh/id_jeeves
+  chmod 644 ~/.ssh/id_jeeves.pub
+
+For unattended runs the private key must be passphrase-free, so
+protect it with file permissions and the dedicated user instead.
+Generate a second key for git pushes only:
+
+  sudo -u jeeves ssh-keygen -t ed25519 -f ~/.ssh/id_jeeves_git -C "jeeves-git@host"
+
+Admin access: add the id_jeeves.pub public key to
+~/.ssh/authorized_keys on the box, then disable password login in
+/etc/ssh/sshd_config:
+
+  PasswordAuthentication no
+  ChallengeResponseAuthentication no
+
+Restart sshd after that change. Test with ssh -i ~/.ssh/id_jeeves
+jeeves@host.
+
+Git push access: add the id_jeeves_git.pub public key as a deploy
+key on GitHub, or on a bare repo host restrict it to git only:
+
+  restrict,command="git-receive-pack '/srv/git/jeeves.git'",no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... jeeves-git@host
+
+Then push with that key only:
+
+  ssh -i ~/.ssh/id_jeeves_git -o IdentitiesOnly=yes git@host
+
+Test with ssh -T git@github.com and a git push --dry-run. To rotate
+or revoke, generate a new keypair and remove the old public key from
+authorized_keys or the deploy key list. Revocation is just deleting
+the public key; the private key on the old box becomes useless.
+
 More
 
 DESIGN.txt has the full design. AGENTS.md has the rules for anyone
