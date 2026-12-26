@@ -133,9 +133,15 @@ megabytes of RAM, negligible CPU, under 50 MB of disk plus the
 workspace. The Mac Studio carries the model, RAM, and GPU, and
 Jeeves reaches it over the local network with --model.
 
-Linux box, minimum: 1 GB RAM, 1 vCPU, 1 GB disk, Linux kernel 5.13
-or later, cgroup v2 with delegation, git, unshare. Comfortable:
-2 GB RAM, 2 vCPU, 5 GB disk. A small root VPS is plenty.
+Linux box, minimum: 512 MB dedicated RAM, 1 vCPU, 1 GB disk, Linux
+kernel 5.13 or later, cgroup v2 with delegation, git, unshare.
+That works only with a minimal OS (Debian, no desktop, no extra
+services) and a swap file of 512 MB to 1 GB, because the OS itself
+takes 200 to 300 MB and the Jeeves daemon takes tens of megabytes.
+Cap sandbox memory with cgroups (for example memory.max 256 MB) so
+a runaway shell cannot take the box down. Comfortable and
+recommended: 1 GB RAM, 1 vCPU, 2 GB disk, or 2 GB RAM and 2 vCPU
+if the workspace grows. A small root VPS is plenty.
 
 Mac Studio: whatever the model needs. A mid-size quantized model
 (7 to 8 billion parameters, Q4) is about 5 GB of RAM for the model
