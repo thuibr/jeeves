@@ -309,6 +309,12 @@ class TestModelErrors(unittest.TestCase):
             server.shutdown()
 
 
+class TestColor(unittest.TestCase):
+    def test_no_color_when_not_a_tty(self):
+        self.assertFalse(jeeves.use_color())
+        self.assertEqual(jeeves.colorize("jeeves> ", "1;36"), "jeeves> ")
+
+
 class TestRepl(unittest.TestCase):
     def test_repl_runs_task_then_exits(self):
         with tempfile.TemporaryDirectory() as workspace:

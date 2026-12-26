@@ -351,12 +351,24 @@ def make_client(config):
     )
 
 
+def use_color():
+    """Color only on a real terminal, and never with NO_COLOR set."""
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def colorize(text, code):
+    """Wrap text in an ANSI color code, or return it unchanged."""
+    if not use_color():
+        return text
+    return "\033[%sm%s\033[0m" % (code, text)
+
+
 def repl(config):
     """Interactive prompt: one task per line until exit, quit, or EOF."""
     client = make_client(config)
     while True:
         try:
-            line = input("jeeves> ")
+            line = input(colorize("jeeves> ", "1;36"))
         except (EOFError, KeyboardInterrupt):
             print()
             return 0
@@ -366,7 +378,7 @@ def repl(config):
                 return 0
             continue
         try:
-            print(run_agent(client, config["workspace"], task))
+            print(colorize(run_agent(client, config["workspace"], task), "32"))
         except RuntimeError as exc:
             print("jeeves: %s" % exc, file=sys.stderr)
 
