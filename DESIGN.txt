@@ -65,7 +65,7 @@ bubblewrap. Isolation is the user's responsibility: host Jeeves in
 a VM or a container on a dedicated box, not bare on a shared host
 with other things you care about. The orchestrator itself does need
 network, to reach the Mac Studio model endpoint, which is why
---model is a flag and not a constant.
+--endpoint and --model are flags, not constants.
 
 No sandbox in v1, deliberately
 
@@ -92,7 +92,7 @@ launcher for shell commands.
 
 The box still needs a Linux OS, a shell, and Python 3. The model
 server (Ollama or llama.cpp) runs on the local Mac Studio, not on
-this box, and is reached with --model. That is the whole list.
+this box, and is reached with --endpoint and --model. That is the whole list.
 
 Minimum system requirements
 
@@ -100,7 +100,7 @@ The model runs on the local Mac Studio, so the Linux box runs Jeeves
 only. Jeeves itself is nearly free: one Python script, tens of
 megabytes of RAM, negligible CPU, under 50 MB of disk plus the
 workspace. The Mac Studio carries the model, RAM, and GPU, and
-Jeeves reaches it over the local network with --model.
+Jeeves reaches it over the local network with --endpoint and --model.
 
 Linux box, minimum: 512 MB dedicated RAM, 1 vCPU, 1 GB disk, a
 minimal OS (Debian, no desktop, no extra services) and a swap file
@@ -136,7 +136,7 @@ project itself still lives in a git repo on GitHub; that is code
 versioning, not workspace versioning, and the two are separate.
 
 No .jeeves directory, no config file, no state database. Settings
-come from CLI flags only (--model). Plain .txt files, not markdown,
+come from CLI flags only (--endpoint, --model). Plain .txt files, not markdown,
 so everything reads cleanly in a terminal and diffs well. The agent
 ingests sources into raw/, writes and compounds knowledge into
 wiki/, answers queries from wiki/ first, and logs every change in
@@ -175,7 +175,7 @@ beyond the model endpoint on the local network.
 
 V1 MVP: bare minimum that works
 
-1. Python script, standard library only. CLI flags only: --model.
+1. Python script, standard library only. CLI flags only: --endpoint, --model.
 2. One local model endpoint, OpenAI-compatible /v1/chat/completions.
 3. Three tools: read, write, shell, with full filesystem access.
    Isolation is the user's responsibility, via a VM or container.

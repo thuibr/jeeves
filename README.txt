@@ -21,7 +21,7 @@ Linux box:
 
 Mac Studio:
   A model server reachable over the local network, for example
-  Ollama or llama.cpp. Jeeves talks to it with --model.
+  Ollama or llama.cpp. Jeeves talks to it with --endpoint and --model.
 
 Install
 
@@ -43,9 +43,10 @@ Create a workspace. It is a plain folder, not a git repo:
 
 Run Jeeves headless, from the workspace:
 
-  jeeves --model http://192.168.1.10:11434/v1 run /srv/jeeves
+  jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 run /srv/jeeves
 
---model is the Mac Studio model endpoint. Use the Mac's LAN address
+--endpoint is the Mac Studio model server, --model is the model name
+to ask it for. Use the Mac's LAN address
 and open the model port on the Mac only to this box. run does one
 job and exits.
 
@@ -65,7 +66,7 @@ inotify, no message queue: a Python loop plus this unit. Create
   Type=simple
   User=jeeves
   WorkingDirectory=/srv/jeeves
-  ExecStart=/usr/local/bin/jeeves --model http://192.168.1.10:11434/v1 daemon /srv/jeeves
+  ExecStart=/usr/local/bin/jeeves --endpoint http://192.168.1.10:11434/v1 --model qwen3 daemon /srv/jeeves
   Restart=on-failure
   RestartSec=10
 

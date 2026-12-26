@@ -9,38 +9,43 @@ import jeeves
 
 
 class TestParseArgs(unittest.TestCase):
-    def test_model_run_workspace(self):
+    def test_endpoint_and_model_run_workspace(self):
         config = jeeves.parse_args(
-            ["--model", "http://192.168.1.10:11434/v1", "run", "/srv/jeeves"]
+            [
+                "--endpoint",
+                "http://192.168.1.10:11434/v1",
+                "--model",
+                "qwen3",
+                "run",
+                "/srv/jeeves",
+            ]
         )
-        self.assertEqual(config["model"], "http://192.168.1.10:11434/v1")
+        self.assertEqual(config["endpoint"], "http://192.168.1.10:11434/v1")
+        self.assertEqual(config["model"], "qwen3")
         self.assertEqual(config["mode"], "run")
         self.assertEqual(config["workspace"], "/srv/jeeves")
 
     def test_defaults(self):
         config = jeeves.parse_args(["run"])
+        self.assertEqual(config["endpoint"], jeeves.DEFAULT_ENDPOINT)
         self.assertEqual(config["model"], jeeves.DEFAULT_MODEL)
-        self.assertEqual(config["model_name"], jeeves.DEFAULT_MODEL_NAME)
         self.assertEqual(config["mode"], "run")
         self.assertEqual(config["workspace"], ".")
 
-    def test_daemon_model_equals_form(self):
+    def test_daemon_endpoint_equals_form(self):
         config = jeeves.parse_args(
-            ["--model=http://127.0.0.1:1234/v1", "daemon"]
+            ["--endpoint=http://127.0.0.1:1234/v1", "--model=qwen3", "daemon"]
         )
-        self.assertEqual(config["model"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(config["endpoint"], "http://127.0.0.1:1234/v1")
+        self.assertEqual(config["model"], "qwen3")
         self.assertEqual(config["mode"], "daemon")
-
-    def test_model_name_flag(self):
-        config = jeeves.parse_args(
-            ["--model-name", "qwen3", "--model-name=llama", "run"]
-        )
-        self.assertEqual(config["model_name"], "llama")
 
     def test_invalid(self):
         bad = [
             ["--email", "you@example.com", "run"],
             ["--unknown", "run"],
+            ["--endpoint"],
+            ["--endpoint=", "run"],
             ["--model"],
             ["--model=", "run"],
             ["run", "a", "b"],
@@ -230,8 +235,8 @@ class TestRunMode(unittest.TestCase):
             try:
                 endpoint = "http://127.0.0.1:%d" % server.server_address[1]
                 config = {
-                    "model": endpoint,
-                    "model_name": "local",
+                    "endpoint": endpoint,
+                    "model": "local",
                     "mode": "run",
                     "workspace": workspace,
                 }

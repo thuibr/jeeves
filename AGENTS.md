@@ -83,7 +83,7 @@ Hard rules
    learned fact.
 
 9. No config files, no state database. Settings come from CLI flags
-   only: --model.
+   only: --endpoint, --model.
 
 Testing, mandatory
 

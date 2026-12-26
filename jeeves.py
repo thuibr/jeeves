@@ -19,10 +19,10 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-DEFAULT_MODEL = "http://127.0.0.1:11434/v1"
-DEFAULT_MODEL_NAME = "local"
+DEFAULT_ENDPOINT = "http://127.0.0.1:11434/v1"
+DEFAULT_MODEL = "local"
 USAGE = (
-    "usage: jeeves.py [--model <endpoint>] [--model-name <name>] "
+    "usage: jeeves.py [--endpoint <url>] [--model <name>] "
     "run|daemon [workspace-dir]"
 )
 
@@ -87,38 +87,38 @@ class UsageError(ValueError):
 def parse_args(argv):
     """Parse argv into a config dict, or raise UsageError.
 
-    Accepts --model and --model-name in both "--flag value" and
+    Accepts --endpoint and --model in both "--flag value" and
     "--flag=value" forms, followed by a run or daemon subcommand
     and an optional workspace directory (default ".").
     """
     config = {
+        "endpoint": DEFAULT_ENDPOINT,
         "model": DEFAULT_MODEL,
-        "model_name": DEFAULT_MODEL_NAME,
         "mode": None,
         "workspace": ".",
     }
     i = 0
     while i < len(argv):
         arg = argv[i]
-        if arg in ("--model", "--model-name"):
+        if arg in ("--endpoint", "--model"):
             if i + 1 >= len(argv):
                 raise UsageError(arg + " needs a value")
-            key = "model" if arg == "--model" else "model_name"
+            key = "endpoint" if arg == "--endpoint" else "model"
             config[key] = argv[i + 1]
             i += 2
+            continue
+        if arg.startswith("--endpoint="):
+            value = arg[len("--endpoint="):]
+            if not value:
+                raise UsageError("--endpoint needs a value")
+            config["endpoint"] = value
+            i += 1
             continue
         if arg.startswith("--model="):
             value = arg[len("--model="):]
             if not value:
                 raise UsageError("--model needs a value")
             config["model"] = value
-            i += 1
-            continue
-        if arg.startswith("--model-name="):
-            value = arg[len("--model-name="):]
-            if not value:
-                raise UsageError("--model-name needs a value")
-            config["model_name"] = value
             i += 1
             continue
         if arg.startswith("--"):
@@ -150,14 +150,14 @@ def chat_url(endpoint):
 class ModelClient:
     """OpenAI-compatible chat completions client, stdlib only."""
 
-    def __init__(self, endpoint, model_name, timeout=120):
+    def __init__(self, endpoint, model, timeout=120):
         self.url = chat_url(endpoint)
-        self.model_name = model_name
+        self.model = model
         self.timeout = timeout
 
     def chat(self, messages, tools=None):
         body = {
-            "model": self.model_name,
+            "model": self.model,
             "messages": messages,
             "stream": False,
         }
@@ -300,13 +300,13 @@ def ingest(workspace, client):
 
 
 def run_mode(config):
-    client = ModelClient(config["model"], config["model_name"])
+    client = ModelClient(config["endpoint"], config["model"])
     print(ingest(config["workspace"], client))
     return 0
 
 
 def daemon_mode(config, interval=30):
-    client = ModelClient(config["model"], config["model_name"])
+    client = ModelClient(config["endpoint"], config["model"])
     seen = raw_snapshot(config["workspace"])
     while True:
         time.sleep(interval)
