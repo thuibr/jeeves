@@ -1,12 +1,16 @@
 // Command jeeves is the host-side orchestrator: a local-model client plus
-// a sandboxed tool launcher. It is built as a single static binary
-// (CGO_ENABLED=0) for Linux, stdlib only; the sandbox itself lives in
-// the kernel (Landlock, namespaces) and cgroups v2, not in this process.
+// a tool launcher. It is built as a single static binary
+// (CGO_ENABLED=0) for Linux, stdlib only. There is no sandbox in v1:
+// tools run with full filesystem access as the dedicated jeeves user,
+// and isolation is the user's responsibility via a VM or container.
 //
 // Usage:
 //
-//	jeeves --email you@example.com --name Jeeves [--model <endpoint>] run [workspace-dir]
-//	jeeves --email you@example.com --name Jeeves [--model <endpoint>] daemon [workspace-dir]
+//	jeeves [--model <endpoint>] run [workspace-dir]
+//	jeeves [--model <endpoint>] daemon [workspace-dir]
+//
+// The workspace is a plain folder, not a git repo. No --email, no
+// identity flags: v1 has no git. History lives in wiki/log.txt.
 package main
 
 import (
@@ -25,26 +29,23 @@ func runMain(args []string) int {
 	cfg, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "jeeves:", err)
-		fmt.Fprintln(os.Stderr, "usage: jeeves --email you@example.com --name Jeeves [--model <endpoint>] run [workspace-dir]")
+		fmt.Fprintln(os.Stderr, "usage: jeeves [--model <endpoint>] run [workspace-dir]")
 		return 2
 	}
-	fmt.Fprintf(os.Stderr, "jeeves: identity %s <%s>, mode %s, workspace %s\n", cfg.name, cfg.email, cfg.mode, cfg.dir)
+	fmt.Fprintf(os.Stderr, "jeeves: mode %s, workspace %s, model %s\n", cfg.mode, cfg.dir, cfg.model)
 	fmt.Fprintln(os.Stderr, "jeeves: scaffold only — agent loop not implemented")
 	return 1
 }
 
 type config struct {
-	email string
-	name  string
 	model string
 	mode  string // "run" (one-shot) or "daemon" (always-on)
 	dir   string
 }
 
-// parseArgs extracts --email/--name (either "--flag value" or
-// "--flag=value") from anywhere in argv, then expects the "run"
-// subcommand plus an optional workspace directory. Commit identity
-// comes only from these flags — never from ~/.gitconfig or config files.
+// parseArgs extracts --model (either "--model value" or
+// "--model=value") from anywhere in argv, then expects the "run" or
+// "daemon" subcommand plus an optional workspace directory.
 func parseArgs(args []string) (config, error) {
 	var cfg config
 	var positional []string
@@ -52,23 +53,12 @@ func parseArgs(args []string) (config, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--email" || a == "--name" || a == "--model":
+		case a == "--model":
 			if i+1 >= len(args) {
-				return cfg, fmt.Errorf("%s requires a value", a)
+				return cfg, fmt.Errorf("--model requires a value")
 			}
 			i++
-			switch a {
-			case "--email":
-				cfg.email = args[i]
-			case "--name":
-				cfg.name = args[i]
-			case "--model":
-				cfg.model = args[i]
-			}
-		case strings.HasPrefix(a, "--email="):
-			cfg.email = strings.TrimPrefix(a, "--email=")
-		case strings.HasPrefix(a, "--name="):
-			cfg.name = strings.TrimPrefix(a, "--name=")
+			cfg.model = args[i]
 		case strings.HasPrefix(a, "--model="):
 			cfg.model = strings.TrimPrefix(a, "--model=")
 		case strings.HasPrefix(a, "--"):
@@ -78,15 +68,6 @@ func parseArgs(args []string) (config, error) {
 		}
 	}
 
-	if cfg.email == "" {
-		return cfg, fmt.Errorf("--email is required")
-	}
-	if !strings.Contains(cfg.email, "@") {
-		return cfg, fmt.Errorf("--email %q is not a valid address", cfg.email)
-	}
-	if cfg.name == "" {
-		return cfg, fmt.Errorf("--name is required")
-	}
 	if len(positional) == 0 || (positional[0] != "run" && positional[0] != "daemon") {
 		return cfg, fmt.Errorf("expected subcommand 'run' or 'daemon'")
 	}
